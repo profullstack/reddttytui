@@ -16,7 +16,8 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use axum::Json;
 use axum::Router;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{FromRequestParts, Path, Query, Request, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -26,6 +27,9 @@ use serde_json::{Value, json};
 
 use crate::accounts::login::{self, OAuthLogin};
 use crate::accounts::{Account, AccountSummary};
+use crate::config::Settings;
+use crate::pairing::{self, PairedAccount};
+use crate::providers::ContentProvider;
 use crate::service::{FeedQuery, SearchQuery, Service};
 
 const MAX_MEDIA_BYTES: usize = 25 * 1024 * 1024;
@@ -44,8 +48,13 @@ struct PendingLogin {
     started: std::time::Instant,
 }
 
+/// Builds the provider for a paired account (swapped for a stub in tests).
+pub type PairBuilder =
+    Arc<dyn Fn(&PairedAccount, &Settings) -> Arc<dyn ContentProvider> + Send + Sync>;
+
 pub struct ApiState {
     service: Arc<Service>,
+    pair_builder: PairBuilder,
     token: Option<String>,
     /// This server's own OAuth callback URL (default redirect for the PWA).
     callback_url: String,
@@ -64,11 +73,19 @@ impl ApiState {
             .expect("HTTP client");
         Arc::new(Self {
             service,
+            pair_builder: Arc::new(|account, settings| account.provider(settings)),
             token,
             callback_url,
             logins: Mutex::new(HashMap::new()),
             http,
         })
+    }
+
+    /// Replace how paired accounts become providers (tests).
+    pub fn with_pair_builder(self: Arc<Self>, builder: PairBuilder) -> Arc<Self> {
+        let mut this = Arc::try_unwrap(self).unwrap_or_else(|_| panic!("ApiState is shared"));
+        this.pair_builder = builder;
+        Arc::new(this)
     }
 
     fn logins(&self) -> std::sync::MutexGuard<'_, HashMap<String, PendingLogin>> {
@@ -175,11 +192,83 @@ async fn public_disabled() -> ApiError {
     )
 }
 
-/// Short public caching for feeds so a busy page does not hammer the archive.
-async fn public_headers(request: Request, next: Next) -> Response {
-    let cacheable = request.uri().path().starts_with("/api/")
-        && !request.uri().path().starts_with("/api/health")
-        && request.method() == axum::http::Method::GET;
+/// A paired account taken off the request by [`public_headers`]. It lives in
+/// the request's extensions only, so it ends with the request.
+#[derive(Clone)]
+struct Paired(Arc<PairedAccount>);
+
+/// Read routes that may use a paired account. Every other route ignores it.
+fn pairable(path: &str) -> bool {
+    path == "/api/feed"
+        || path == "/api/search"
+        || path.starts_with("/api/post/")
+        || path.starts_with("/api/comments/")
+        || path.starts_with("/api/subreddit/")
+}
+
+/// The paired header is accepted only over HTTPS: behind the TLS proxy
+/// (`X-Forwarded-Proto: https`) or on a loopback host for local testing.
+fn secure_request(headers: &HeaderMap) -> bool {
+    let forwarded_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("https"));
+    let loopback_host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|h| url::Url::parse(&format!("http://{h}/")).ok())
+        .and_then(|u| u.host_str().map(str::to_string))
+        .is_some_and(|host| is_loopback(&host));
+    forwarded_https || loopback_host
+}
+
+/// Personalised responses: never stored by the browser or any shared cache.
+fn private(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    headers.append(header::VARY, HeaderValue::from_static(pairing::HEADER));
+    response
+}
+
+/// Public instance layer.
+///
+/// Takes the paired account header off every request, so nothing further in
+/// (handlers, errors, any future logging) sees the raw value. On a read
+/// route a valid one becomes a [`Paired`] extension and the response is
+/// `private, no-store`; on any other route it is dropped unread. Without the
+/// header the response keeps the short public caching that spares the
+/// archive, plus `Vary` so a shared cache never answers a paired request
+/// with it.
+async fn public_headers(mut request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_string();
+    let values: Vec<HeaderValue> = match request.headers_mut().entry(pairing::HEADER) {
+        header::Entry::Occupied(entry) => entry.remove_entry_mult().1.collect(),
+        header::Entry::Vacant(_) => Vec::new(),
+    };
+    if !values.is_empty() && pairable(&path) {
+        let parsed = if values.len() != 1 {
+            Err("send one paired account header, not several".to_string())
+        } else if !secure_request(request.headers()) {
+            Err("paired accounts are only accepted over HTTPS".to_string())
+        } else {
+            pairing::parse_header(values[0].as_bytes()).map_err(|e| e.to_string())
+        };
+        drop(values);
+        return match parsed {
+            Ok(account) => {
+                request.extensions_mut().insert(Paired(Arc::new(account)));
+                private(next.run(request).await)
+            }
+            Err(message) => private(ApiError(StatusCode::BAD_REQUEST, message).into_response()),
+        };
+    }
+    drop(values);
+    let api = path.starts_with("/api/");
+    let cacheable =
+        api && !path.starts_with("/api/health") && request.method() == axum::http::Method::GET;
     let mut response = next.run(request).await;
     if cacheable
         && response.status().is_success()
@@ -190,7 +279,33 @@ async fn public_headers(request: Request, next: Next) -> Response {
             HeaderValue::from_static("public, max-age=60"),
         );
     }
+    if api {
+        response
+            .headers_mut()
+            .append(header::VARY, HeaderValue::from_static(pairing::HEADER));
+    }
     response
+}
+
+/// The service a read handler uses: the shared one, or for a paired request
+/// on the public instance a view built for this request alone.
+struct Reader(Arc<Service>);
+
+impl FromRequestParts<Arc<ApiState>> for Reader {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<ApiState>,
+    ) -> Result<Self, Self::Rejection> {
+        match parts.extensions.remove::<Paired>() {
+            Some(Paired(account)) if state.service.is_public() => {
+                let provider = (state.pair_builder)(&account, state.service.settings());
+                Ok(Self(Arc::new(state.service.for_provider(provider))))
+            }
+            _ => Ok(Self(state.service.clone())),
+        }
+    }
 }
 
 fn constant_time_eq(a: &str, b: &str) -> bool {
@@ -500,12 +615,8 @@ struct FeedParams {
     limit: Option<u32>,
 }
 
-async fn feed(
-    State(state): State<Arc<ApiState>>,
-    Query(p): Query<FeedParams>,
-) -> ApiResult<Json<Value>> {
-    let page = state
-        .service
+async fn feed(Reader(service): Reader, Query(p): Query<FeedParams>) -> ApiResult<Json<Value>> {
+    let page = service
         .feed(FeedQuery {
             sub: p.sub,
             sort: p.sort,
@@ -517,11 +628,8 @@ async fn feed(
     Ok(Json(json!(page)))
 }
 
-async fn get_post(
-    State(state): State<Arc<ApiState>>,
-    Path(id): Path<String>,
-) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(state.service.post(&id).await?)))
+async fn get_post(Reader(service): Reader, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(service.post(&id).await?)))
 }
 
 #[derive(Deserialize)]
@@ -531,19 +639,19 @@ struct SortParams {
 }
 
 async fn get_comments(
-    State(state): State<Arc<ApiState>>,
+    Reader(service): Reader,
     Path(id): Path<String>,
     Query(p): Query<SortParams>,
 ) -> ApiResult<Json<Value>> {
-    let comments = state.service.comments(&id, p.sort.as_deref()).await?;
+    let comments = service.comments(&id, p.sort.as_deref()).await?;
     Ok(Json(json!({"post_id": id, "comments": comments})))
 }
 
 async fn get_subreddit(
-    State(state): State<Arc<ApiState>>,
+    Reader(service): Reader,
     Path(name): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(state.service.subreddit(&name).await?)))
+    Ok(Json(json!(service.subreddit(&name).await?)))
 }
 
 #[derive(Deserialize)]
@@ -561,12 +669,8 @@ struct SearchParams {
     limit: Option<u32>,
 }
 
-async fn search(
-    State(state): State<Arc<ApiState>>,
-    Query(p): Query<SearchParams>,
-) -> ApiResult<Json<Value>> {
-    let page = state
-        .service
+async fn search(Reader(service): Reader, Query(p): Query<SearchParams>) -> ApiResult<Json<Value>> {
+    let page = service
         .search(SearchQuery {
             query: p.q,
             sub: p.sub,

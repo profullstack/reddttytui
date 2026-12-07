@@ -125,6 +125,30 @@ impl Service {
         })
     }
 
+    /// A public instance over any provider (tests use demo data instead of
+    /// the network).
+    pub fn public_with(settings: Settings, provider: Arc<dyn ContentProvider>) -> Self {
+        Self {
+            settings,
+            force_demo: false,
+            public: true,
+            state: RwLock::new(State {
+                store: AccountStore::unsaved(),
+                pinned: Some(accounts::IMPLICIT_ID.to_string()),
+                provider,
+                demo: false,
+                notices: Vec::new(),
+            }),
+        }
+    }
+
+    /// A short-lived view for one request on the public instance: same
+    /// settings, the given provider (a paired account), no store, every
+    /// account change refused. Dropped when the request ends.
+    pub fn for_provider(&self, provider: Arc<dyn ContentProvider>) -> Self {
+        Self::public_with(self.settings.clone(), provider)
+    }
+
     pub fn is_public(&self) -> bool {
         self.public
     }

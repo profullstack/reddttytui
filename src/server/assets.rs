@@ -11,6 +11,7 @@ use super::ApiState;
 
 const INDEX: &str = include_str!("assets/index.html");
 const APP_JS: &str = include_str!("assets/app.js");
+const PAIR_JS: &str = include_str!("assets/pair.js");
 const STYLE: &str = include_str!("assets/style.css");
 const SW: &str = include_str!("assets/sw.js");
 const MANIFEST: &str = include_str!("assets/manifest.webmanifest");
@@ -29,6 +30,36 @@ const PUBLIC_CSP: &str = "default-src 'self'; img-src 'self' data: blob: https:;
 
 pub fn set_footer(html: String) {
     let _ = FOOTER.set(html);
+}
+
+/// Short hash of this build's app files and version. It names the service
+/// worker's caches, so each release installs a new worker that drops the
+/// old caches instead of serving a stale shell.
+pub fn build_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        // FNV-1a, 64-bit: stable across builds and platforms, no dependency.
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for part in [
+            env!("CARGO_PKG_VERSION"),
+            INDEX,
+            APP_JS,
+            PAIR_JS,
+            STYLE,
+            SW,
+            MANIFEST,
+        ] {
+            for byte in part.bytes().chain([0xff]) {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        format!("{}-{hash:016x}", env!("CARGO_PKG_VERSION"))
+    })
+}
+
+fn service_worker() -> String {
+    SW.replacen("__BUILD__", build_id(), 1)
 }
 
 fn asset(content_type: &'static str, body: impl IntoResponse, cache: &'static str) -> Response {
@@ -136,12 +167,22 @@ pub fn routes() -> Router<Arc<ApiState>> {
             get(|| async { asset("text/javascript; charset=utf-8", APP_JS, "no-cache") }),
         )
         .route(
+            "/pair.js",
+            get(|| async { asset("text/javascript; charset=utf-8", PAIR_JS, "no-cache") }),
+        )
+        .route(
             "/style.css",
             get(|| async { asset("text/css; charset=utf-8", STYLE, "no-cache") }),
         )
         .route(
             "/sw.js",
-            get(|| async { asset("text/javascript; charset=utf-8", SW, "no-cache") }),
+            get(|| async {
+                asset(
+                    "text/javascript; charset=utf-8",
+                    service_worker(),
+                    "no-cache",
+                )
+            }),
         )
         .route(
             "/manifest.webmanifest",

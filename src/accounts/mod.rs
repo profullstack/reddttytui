@@ -234,6 +234,15 @@ impl AccountStore {
         Settings::config_dir().join("accounts.toml")
     }
 
+    /// An empty store that is never written (public instance views).
+    pub fn unsaved() -> Self {
+        Self {
+            path: PathBuf::new(),
+            active: None,
+            accounts: Vec::new(),
+        }
+    }
+
     pub fn load_default() -> Result<Self> {
         Self::load(&Self::default_path())
     }

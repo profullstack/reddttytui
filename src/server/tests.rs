@@ -230,6 +230,7 @@ async fn pwa_shell_is_embedded() {
     for (path, kind) in [
         ("/", "text/html"),
         ("/app.js", "text/javascript"),
+        ("/pair.js", "text/javascript"),
         ("/style.css", "text/css"),
         ("/sw.js", "text/javascript"),
         ("/manifest.webmanifest", "application/manifest+json"),
@@ -252,6 +253,20 @@ async fn pwa_shell_is_embedded() {
             );
         }
     }
+    // The worker names its caches after this build, so a release replaces it.
+    let response = f.app.clone().oneshot(get("/sw.js")).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+    let sw = String::from_utf8(
+        to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(!sw.contains("__BUILD__"));
+    assert!(sw.contains(assets::build_id()));
+    assert!(assets::build_id().starts_with(env!("CARGO_PKG_VERSION")));
+    assert!(sw.contains("skipWaiting") && sw.contains("clients.claim"));
     let png = assets::icon_png(64);
     assert_eq!(&png[1..4], b"PNG");
 }
@@ -365,4 +380,334 @@ async fn public_service_refuses_account_changes_directly() {
     assert!(service.add(crate::accounts::Account::demo()).is_err());
     assert!(service.remove("demo").is_err());
     assert!(service.info().public);
+}
+
+// ---- paired accounts on the public instance -------------------------------------
+
+use crate::models::{Comment, CommentSort, FeedPage, FeedRequest, Post, Subreddit};
+use crate::pairing::{self, PairedAccount};
+use crate::providers::{ContentProvider, ProviderCapabilities};
+
+/// Demo data with every feed title prefixed by whose account served it, so a
+/// test can tell the archive (plain demo) from a paired request.
+struct Marked {
+    who: String,
+    inner: crate::providers::demo::DemoProvider,
+}
+
+#[async_trait::async_trait]
+impl ContentProvider for Marked {
+    fn name(&self) -> &'static str {
+        "Marked"
+    }
+    fn is_demo(&self) -> bool {
+        true
+    }
+    fn capabilities(&self) -> ProviderCapabilities {
+        self.inner.capabilities()
+    }
+    async fn get_feed(
+        &self,
+        request: FeedRequest,
+    ) -> Result<FeedPage, crate::error::ProviderError> {
+        let mut page = self.inner.get_feed(request).await?;
+        for post in &mut page.posts {
+            post.title = format!("{}: {}", self.who, post.title);
+        }
+        Ok(page)
+    }
+    async fn get_post(&self, id: &str) -> Result<Post, crate::error::ProviderError> {
+        self.inner.get_post(id).await
+    }
+    async fn get_comments(
+        &self,
+        id: &str,
+        sort: CommentSort,
+    ) -> Result<Vec<Comment>, crate::error::ProviderError> {
+        self.inner.get_comments(id, sort).await
+    }
+    async fn get_subreddit(&self, name: &str) -> Result<Subreddit, crate::error::ProviderError> {
+        self.inner.get_subreddit(name).await
+    }
+}
+
+struct PairedFixture {
+    _dir: tempfile::TempDir,
+    app: Router,
+    built: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// A public instance whose archive is demo data and whose paired accounts
+/// are served by [`Marked`] (no network in tests).
+fn paired_app() -> PairedFixture {
+    let dir = tempfile::tempdir().unwrap();
+    let archive: Arc<dyn ContentProvider> =
+        Arc::new(crate::providers::demo::DemoProvider::new(dir.path()));
+    let service = Arc::new(Service::public_with(
+        crate::config::Settings::default(),
+        archive,
+    ));
+    let built = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = built.clone();
+    let cache = dir.path().to_path_buf();
+    let builder: PairBuilder = Arc::new(move |account, _settings| {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Arc::new(Marked {
+            who: account.username.clone().unwrap_or_default(),
+            inner: crate::providers::demo::DemoProvider::new(&cache),
+        })
+    });
+    let state =
+        ApiState::new(service, None, "http://127.0.0.1:8821/cb".into()).with_pair_builder(builder);
+    PairedFixture {
+        _dir: dir,
+        app: router(state),
+        built,
+    }
+}
+
+fn alice() -> PairedAccount {
+    PairedAccount {
+        v: 1,
+        kind: "session".into(),
+        label: None,
+        username: Some("alice".into()),
+        cookie: Some("reddit_session=alice-secret-cookie-0123456789".into()),
+        client_id: None,
+        client_secret: None,
+        refresh_token: None,
+    }
+}
+
+fn paired_get(path: &str, value: &str) -> Request<Body> {
+    Request::get(path)
+        .header(pairing::HEADER, value)
+        .header("x-forwarded-proto", "https")
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn titles(feed: &Value) -> Vec<String> {
+    feed["posts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["title"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn built(f: &PairedFixture) -> usize {
+    f.built.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn header_absent_keeps_public_behaviour() {
+    let f = paired_app();
+    let response = f
+        .app
+        .clone()
+        .oneshot(get("/api/feed?sort=new&limit=3"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=60",
+        "anonymous archive pages keep their short public caching"
+    );
+    assert_eq!(response.headers()[header::VARY], pairing::HEADER);
+    let bytes = to_bytes(response.into_body(), 1 << 22).await.unwrap();
+    let feed: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(!titles(&feed).is_empty());
+    assert!(titles(&feed).iter().all(|t| !t.starts_with("alice:")));
+    assert_eq!(built(&f), 0);
+    // Account routes stay refused and health is unchanged.
+    let (status, _) = send(
+        &f.app,
+        request("POST", "/api/login/session", json!({"cookie": "x"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (_, health) = send(&f.app, get("/api/health")).await;
+    assert_eq!(health["public"], json!(true));
+    assert_eq!(health["auth"], json!(false));
+}
+
+#[tokio::test]
+async fn paired_requests_are_personal_and_never_cacheable() {
+    let f = paired_app();
+    let value = alice().to_header();
+    for path in [
+        "/api/feed?sort=new&limit=3",
+        "/api/search?q=rust",
+        "/api/subreddit/rust",
+    ] {
+        let response = f
+            .app
+            .clone()
+            .oneshot(paired_get(path, &value))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store",
+            "{path}"
+        );
+        assert!(
+            response
+                .headers()
+                .get_all(header::VARY)
+                .iter()
+                .any(|v| v == pairing::HEADER)
+        );
+    }
+    let (status, feed) = send(&f.app, paired_get("/api/feed?sort=new&limit=3", &value)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!titles(&feed).is_empty());
+    assert!(titles(&feed).iter().all(|t| t.starts_with("alice: ")));
+    // The next anonymous request is not served from alice's view.
+    let (_, anon) = send(&f.app, get("/api/feed?sort=new&limit=3")).await;
+    assert!(titles(&anon).iter().all(|t| !t.starts_with("alice:")));
+    // Errors on a paired request are private too.
+    let response = f
+        .app
+        .clone()
+        .oneshot(paired_get("/api/feed?sort=bogus", &value))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+}
+
+#[tokio::test]
+async fn bad_or_insecure_headers_are_refused() {
+    let f = paired_app();
+    let enc = |v: Value| {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string())
+    };
+    for value in [
+        "not base64 !!".to_string(),
+        enc(json!({"v": 1, "kind": "redlib", "instance": "https://evil.example"})),
+        enc(json!({"v": 1, "kind": "demo"})),
+        enc(json!({"v": 1, "kind": "session"})),
+        "A".repeat(pairing::MAX_HEADER_BYTES + 1),
+    ] {
+        let (status, body) = send(&f.app, paired_get("/api/feed", &value)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body["error"].as_str().unwrap().contains("paired account"));
+    }
+    // Plain HTTP from a non-loopback host: refused.
+    let insecure = Request::get("/api/feed")
+        .header(pairing::HEADER, alice().to_header())
+        .header(header::HOST, "reddttytui.example")
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = send(&f.app, insecure).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("HTTPS"));
+    // Two values: refused.
+    let twice = Request::get("/api/feed")
+        .header(pairing::HEADER, alice().to_header())
+        .header(pairing::HEADER, alice().to_header())
+        .header("x-forwarded-proto", "https")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&f.app, twice).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(built(&f), 0, "no provider is built for a refused header");
+    // Loopback (local testing) is allowed over plain HTTP.
+    let local = Request::get("/api/feed?sort=new&limit=2")
+        .header(pairing::HEADER, alice().to_header())
+        .header(header::HOST, "127.0.0.1:8821")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&f.app, local).await.0, StatusCode::OK);
+    assert_eq!(built(&f), 1);
+}
+
+#[tokio::test]
+async fn status_routes_ignore_the_header() {
+    let f = paired_app();
+    let (_, plain) = send(&f.app, get("/api/health")).await;
+    let (_, plain_source) = send(&f.app, get("/api/source")).await;
+    for value in [alice().to_header(), "garbage".to_string()] {
+        let (status, health) = send(&f.app, paired_get("/api/health", &value)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(health, plain);
+        let (status, source) = send(&f.app, paired_get("/api/source", &value)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(source, plain_source);
+        let (_, accounts) = send(&f.app, paired_get("/api/accounts", &value)).await;
+        assert_eq!(accounts, json!([]));
+    }
+    assert_eq!(built(&f), 0);
+}
+
+#[derive(Clone, Default)]
+struct Capture(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Capture {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_header_never_reaches_the_logs() {
+    let capture = Capture::default();
+    let writer = capture.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    tracing::info!("capture works");
+
+    let f = paired_app();
+    let account = alice();
+    let value = account.to_header();
+    let (status, _) = send(&f.app, paired_get("/api/feed?sort=new&limit=2", &value)).await;
+    assert_eq!(status, StatusCode::OK);
+    let mut bad = alice();
+    bad.cookie = Some("reddit_session=alice-secret-cookie-0123456789\nX: y".into());
+    let bad_value = {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bad.to_json())
+    };
+    let (status, body) = send(&f.app, paired_get("/api/feed", &bad_value)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(!body.to_string().contains("alice-secret"));
+    // The real providers log nothing about the credential when built.
+    let settings = crate::config::Settings::default();
+    let _ = account.provider(&settings);
+    let oauth = PairedAccount {
+        kind: "oauth".into(),
+        cookie: None,
+        client_id: Some("client-id-secret-1234".into()),
+        refresh_token: Some("refresh-secret-5678".into()),
+        ..alice()
+    };
+    let _ = oauth.provider(&settings);
+
+    let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("capture works"), "the capture is live");
+    for secret in [
+        "alice-secret-cookie",
+        value.as_str(),
+        &value[..24],
+        bad_value.as_str(),
+        "client-id-secret",
+        "refresh-secret",
+    ] {
+        assert!(!logs.contains(secret), "a log line leaked a credential");
+    }
 }

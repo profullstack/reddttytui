@@ -47,12 +47,58 @@ Press `?` inside the app for all keys, or see [`docs/KEYBINDINGS.md`](docs/KEYBI
 A read-only public instance runs at **https://reddttytui.pwa.pit.world**. It
 reads the open [Arctic Shift](https://arctic-shift.photon-reddit.com) archive of
 public Reddit posts (newest first; scores as archived) and has no sign-in on
-purpose: no visitor credential ever reaches the server. Run `reddttytui` on your
-own machine to read your own front page.
+purpose. Run `reddttytui` on your own machine to read your own front page, or
+pair an account from it (below).
 
 Run your own: `reddttytui serve --public [--footer footer.html]`.
 `deploy/install-public.sh <tag> <ssh-host>` installs a release as a systemd
 user service (no root, no builds on the box).
+
+## Use your account on the web app
+
+The public instance can also read Reddit as you, with an account you already
+signed in to on your own machine (CLI, TUI or desktop app). Pair it:
+
+```bash
+reddttytui accounts list               # see your accounts and ids
+reddttytui pair                        # pair the active account
+reddttytui pair --account session-me   # or a specific one
+reddttytui pair --no-qr                # link only, no QR code
+reddttytui pair --web https://my.host  # another web app (or REDDTTYTUI_WEB_URL, or web.url in config.toml)
+```
+
+`pair` prints a link (and a QR code when it fits the terminal). Open it in the
+browser you want to use, or scan the code with your phone. The web app stores
+the account in that browser and adds it to the account switcher. Pair as many
+accounts as you like; remove one with its trash button.
+
+How it works, plainly:
+
+- The link is `https://reddttytui.pwa.pit.world/#/pair/v1.<key>.<nonce>.<data>`.
+  The account (Old Reddit session cookie, or Reddit OAuth client id and
+  refresh token) is encrypted with AES-256-GCM under a fresh random key. The
+  key is in the link too, after the `#`. Browsers never send that part to a
+  server, so neither the key nor the account appears in any request path or
+  server log. The web app decrypts it in the browser (WebCrypto) and removes
+  it from the address bar.
+- **The link is the credential.** Anyone who has the whole link can read
+  Reddit as you until you revoke the session on Reddit: log out on all
+  devices (session accounts) or revoke the app at reddit.com/prefs/apps
+  (OAuth). Do not paste it into chats, issues or screenshots. Removing the
+  account in the web app only deletes it from that browser.
+- The web app keeps paired accounts in that browser's localStorage only.
+- With a paired account active, each API call sends it in the
+  `X-Reddtty-Account` header (base64url JSON), over HTTPS only. The server
+  builds a client for that one request and drops it. It never stores, caches
+  or logs the account, and personal responses are sent `Cache-Control:
+  private, no-store`. Without the header the instance is the anonymous archive,
+  exactly as before.
+- Only Old Reddit session and Reddit OAuth accounts can be paired. Redlib and
+  demo accounts are refused (the server would have to fetch an arbitrary host
+  for Redlib).
+- Requests then go from the public server to Reddit, so Reddit sees the
+  server's address, not yours. If Reddit refuses requests from that address,
+  use the app on your own machine instead.
 
 ## Install
 
@@ -157,6 +203,7 @@ reddttytui post 1abcde               # id, t3_id or a permalink
 reddttytui comments 1abcde --sort new
 reddttytui search "async traits" --in rust
 reddttytui --demo feed --json | jq '.posts[].title'
+reddttytui pair                      # link that opens this account in the web app
 ```
 
 ## MCP
@@ -202,6 +249,10 @@ token: `REDDTTYTUI_API_TOKEN`, or one generated on first use, saved as
 | GET | `/api/subreddit/{name}` | |
 | GET | `/api/search?q=&sub=&sort=&t=&after=&limit=` | |
 | GET | `/api/media?url=` | image proxy for reddit/redd.it/imgur and your Redlib hosts |
+
+On a `serve --public` instance the read routes (`feed`, `post`, `comments`,
+`subreddit`, `search`) also take an optional `X-Reddtty-Account` header for a
+paired account; see [Use your account on the web app](#use-your-account-on-the-web-app).
 
 For the server's own callback, register `http://127.0.0.1:8787/api/login/oauth/callback`
 on your app, or give the app's existing loopback redirect URI and the server

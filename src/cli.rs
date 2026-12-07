@@ -221,6 +221,20 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         footer: Option<std::path::PathBuf>,
     },
+    /// Print a link (and QR code) that opens this account in the web app.
+    ///
+    /// Pairs the active account, or the one given with --account. The link
+    /// is a credential: anyone who has it can act as the account until the
+    /// session is revoked on Reddit.
+    Pair {
+        /// Web app base URL [default: REDDTTYTUI_WEB_URL, then config
+        /// `web.url`, then https://reddttytui.pwa.pit.world].
+        #[arg(long, value_name = "URL")]
+        web: Option<String>,
+        /// Print only the link, without the QR code.
+        #[arg(long)]
+        no_qr: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -400,6 +414,26 @@ mod tests {
                 .command
                 .is_none()
         );
+    }
+
+    #[test]
+    fn parses_pair() {
+        let cli = Cli::try_parse_from(["reddttytui", "pair", "--account", "session-x", "--no-qr"])
+            .unwrap();
+        assert_eq!(cli.account.as_deref(), Some("session-x"));
+        assert!(matches!(
+            cli.command,
+            Some(Command::Pair {
+                web: None,
+                no_qr: true
+            })
+        ));
+        let cli =
+            Cli::try_parse_from(["reddttytui", "pair", "--web", "https://example.com"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Pair { web: Some(_), .. })
+        ));
     }
 
     #[test]

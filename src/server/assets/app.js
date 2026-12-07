@@ -19,6 +19,15 @@ const SORTS = {
   search: ["best", "hot", "new", "top", "controversial"],
 };
 const RANGES = ["hour", "day", "week", "month", "year", "all"];
+// The public archive only orders by new and top. A paired account reads
+// Reddit; Old Reddit HTML has no "best" home feed.
+function sortsFor(kind) {
+  if (!PUBLIC) return SORTS[kind];
+  const acct = sendingAccount();
+  if (!acct) return ["new", "top"];
+  if (acct.account.kind === "session" && kind === "home") return SORTS.home.filter((s) => s !== "best");
+  return SORTS[kind];
+}
 // Set at boot from /api/health: the shared read-only instance.
 let PUBLIC = false;
 const RELEASES = "https://github.com/profullstack/reddttytui/releases/latest";
@@ -30,6 +39,27 @@ const store = {
   get: (k, d) => { try { const v = localStorage.getItem("rt." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem("rt." + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
+
+// ---- recovery ------------------------------------------------------------------
+// If the app fails to start (for example a stale copy from an older release),
+// offer a one-tap reset instead of leaving a blank page.
+async function resetApp() {
+  try {
+    const regs = (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) ? await navigator.serviceWorker.getRegistrations() : [];
+    await Promise.all(regs.map((r) => r.unregister()));
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("reddttytui-")).map((k) => caches.delete(k)));
+  } catch { /* nothing cached */ }
+  location.reload();
+}
+function showRecovery(reason) {
+  const main = document.getElementById("view");
+  if (!main || main.children.length) return;
+  main.innerHTML = `<div class="error">The app did not start (${String(reason || "unknown error").replace(/[&<>"']/g, "")}).<br><button class="btn" data-reset type="button">Reload the latest version</button></div>`;
+}
+addEventListener("error", (e) => showRecovery(e.message));
+setTimeout(() => showRecovery("timed out"), 15000);
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-reset]")) resetApp(); });
 
 const icon = (name) => `<span class="oi" aria-hidden="true">${String.fromCodePoint(ICONS[name] || ICONS.right)}</span>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -51,10 +81,46 @@ function ago(ts) {
 })();
 const token = () => store.get("token", "");
 
+// ---- paired accounts (public instance) ----------------------------------------
+// `reddttytui pair` prints <web app>/#/pair/<payload>. The account it holds is
+// kept in this browser's localStorage only and sent with each API call in the
+// X-Reddtty-Account header, over HTTPS, for that request only.
+let pendingPair = null;
+function takePairFromHash() {
+  const m = location.hash.match(/^#\/pair\/([A-Za-z0-9._-]+)/);
+  if (!location.hash.startsWith("#/pair/")) return null;
+  // Out of the address bar at once: not in history, bookmarks or screenshots.
+  history.replaceState(null, "", location.pathname + location.search + "#/");
+  return m ? m[1] : "";
+}
+pendingPair = takePairFromHash();
+const paired = {
+  list: () => store.get("paired", []),
+  activeId: () => store.get("pairedActive", ""),
+  active() { const id = this.activeId(); return id ? this.list().find((p) => p.id === id) || null : null; },
+  use(id) { store.set("pairedActive", id || ""); },
+  add(account) {
+    const id = RTPair.id(account);
+    const list = this.list().filter((p) => p.id !== id);
+    list.push({ id, label: RTPair.label(account), addedAt: Date.now(), account });
+    store.set("paired", list);
+    this.use(id);
+  },
+  remove(id) {
+    store.set("paired", this.list().filter((p) => p.id !== id));
+    if (this.activeId() === id) this.use("");
+  },
+};
+const secureOrigin = () => location.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+// The paired account for API calls, only on the public instance over HTTPS.
+const sendingAccount = () => (PUBLIC && secureOrigin() && window.RTPair ? paired.active() : null);
+
 async function api(path, opts = {}) {
   const headers = { Accept: "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}) };
   if (token()) headers.Authorization = "Bearer " + token();
-  const res = await fetch("api/" + path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const acct = sendingAccount();
+  if (acct) headers[RTPair.HEADER] = RTPair.header(acct.account);
+  const res = await fetch("api/" + path, { ...opts, headers, body: opts.body ? JSON.stringify(opts.body) : undefined, ...(acct ? { cache: "no-store" } : {}) });
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
@@ -166,6 +232,7 @@ const feedHash = (r, extra = {}) => {
 
 let generation = 0;
 async function route() {
+  if (location.hash.startsWith("#/pair/")) await openPairLink(takePairFromHash());
   const r = parseRoute();
   const gen = ++generation;
   document.querySelectorAll(".bottom a").forEach((a) => {
@@ -195,7 +262,7 @@ view.addEventListener("click", (e) => {
 
 // ---- feed --------------------------------------------------------------------
 function sortBar(r, kind, title, sort) {
-  const options = SORTS[kind];
+  const options = sortsFor(kind);
   const t = r.q.get("t") || "day";
   sortsBar.innerHTML =
     `<span class="title">${esc(title)}</span>` +
@@ -282,7 +349,7 @@ async function pagedList(gen, fetchPage, header = "") {
 
 async function renderFeed(r, gen) {
   const kind = r.feed;
-  const options = SORTS[kind];
+  const options = sortsFor(kind);
   const sort = options.includes(r.q.get("sort")) ? r.q.get("sort") : options[0];
   const title = kind === "home" ? "Home" : kind === "popular" ? "Popular" : "r/" + r.sub;
   sortBar(r, kind, title, sort);
@@ -299,7 +366,7 @@ async function renderFeed(r, gen) {
 
 async function renderSearch(r, gen) {
   const q = r.q.get("q") || "";
-  const sort = SORTS.search.includes(r.q.get("sort")) ? r.q.get("sort") : SORTS.search[0];
+  const sort = sortsFor("search").includes(r.q.get("sort")) ? r.q.get("sort") : sortsFor("search")[0];
   $("#go-input").value = q;
   if (!q) {
     sortsBar.innerHTML = "";
@@ -384,7 +451,8 @@ async function renderPost(r, gen) {
 // ---- accounts ----------------------------------------------------------------
 async function refreshAccountButton() {
   if (PUBLIC) {
-    $("#account-name").textContent = "Get the app";
+    const acct = sendingAccount();
+    $("#account-name").textContent = acct ? (acct.account.username ? "u/" + acct.account.username : acct.label) : "Get the app";
     return { accounts: [], source: {} };
   }
   try {
@@ -513,9 +581,72 @@ function bindAddForm(root, after) {
   }
 }
 
+// Rows for the public instance's switcher: the archive plus paired accounts.
+function pairedRows() {
+  const active = sendingAccount() ? paired.activeId() : "";
+  const rows = [{ id: "", label: "Public archive", detail: "Arctic Shift, read-only, no account" }]
+    .concat(paired.list().map((p) => ({ id: p.id, label: p.label, detail: "stored on this device only" })));
+  return rows.map((r) => `<div class="acct${r.id === active ? " active" : ""}">
+      <button class="pick" data-paired="${esc(r.id)}" type="button"><span class="dot"></span><span class="who"><b>${esc(r.label)}</b><small>${esc(r.detail)}</small></span></button>
+      ${r.id ? `<button class="icon-btn danger" data-unpair="${esc(r.id)}" type="button" aria-label="Remove ${esc(r.label)} from this device">${icon("trash")}</button>` : ""}
+    </div>`).join("");
+}
+
+function bindPairedRows(root, after) {
+  root.querySelectorAll("[data-paired]").forEach((b) => b.onclick = async () => {
+    paired.use(b.dataset.paired);
+    accountChanged();
+    toast(b.dataset.paired ? "Using your account" : "Using the public archive");
+    await after();
+  });
+  root.querySelectorAll("[data-unpair]").forEach((b) => b.onclick = async () => {
+    if (!confirm("Remove this account from this browser? This does not log it out on Reddit. To cut off the pairing link everywhere, log out of Reddit on all devices or revoke the app.")) return;
+    paired.remove(b.dataset.unpair);
+    accountChanged();
+    toast("Removed from this device");
+    await after();
+  });
+}
+
+function accountChanged() {
+  postCache.clear();
+  refreshAccountButton().catch(() => {});
+  showPublicNotice();
+}
+
+async function openPairLink(payload) {
+  if (payload === null) return;
+  if (!PUBLIC) { toast("Pairing links are for the public web app. This server has its own accounts.", true); return; }
+  if (!window.RTPair || !secureOrigin()) { toast("Pairing needs HTTPS and a current browser.", true); return; }
+  try {
+    const account = await RTPair.open(payload);
+    paired.add(account);
+    accountChanged();
+    toast(`Paired ${RTPair.label(account)}. Stored on this device only.`);
+  } catch (e) { toast(e.message, true); }
+}
+
+function showPublicNotice() {
+  const notice = $("#notice");
+  if (!notice || !PUBLIC) return;
+  const acct = sendingAccount();
+  notice.innerHTML = acct
+    ? `${icon("user")} Reading Reddit as ${esc(acct.label)} · account stored on this device only · <a href="#/accounts">manage</a>`
+    : `${icon("globe")} Public read-only archive of Reddit via Arctic Shift · newest first · scores as archived · <a href="#/accounts">use your account</a> or get the app`;
+  notice.hidden = false;
+}
+
 function renderGetApp() {
-  view.innerHTML = `<div class="panel"><h2>${icon("terminal")} Your own front page</h2>
-    <p>This is the shared public instance: read-only, reading the open <a href="https://arctic-shift.photon-reddit.com" rel="noopener">Arctic Shift</a> archive of public Reddit posts. Nothing you do here is stored on the server, and there is no sign-in here on purpose.</p>
+  view.innerHTML = `<div class="panel"><h2>${icon("users")} Accounts on this device</h2>${pairedRows()}
+    <p class="hint">Paired accounts live in this browser only (localStorage). Each request sends the active one to this server over HTTPS for that request alone; the server does not store or log it.</p></div>
+    <div class="panel"><h2>${icon("link")} Use your account here</h2>
+    <p>Sign in on your own machine first (CLI, TUI or desktop app), then run:</p>
+    <pre class="code">reddttytui pair                  # the active account
+reddttytui pair --account &lt;id&gt;   # or a specific one (reddttytui accounts list)</pre>
+    <p>Open the link it prints in this browser, or scan its QR code with your phone.</p>
+    <p class="hint">The link is a credential: anyone who has it can read Reddit as you until you log out of Reddit on all devices (or revoke the app at reddit.com/prefs/apps). Old Reddit session and Reddit OAuth accounts can be paired.</p></div>
+    <div class="panel"><h2>${icon("terminal")} Your own front page</h2>
+    <p>This is the shared public instance: read-only, reading the open <a href="https://arctic-shift.photon-reddit.com" rel="noopener">Arctic Shift</a> archive of public Reddit posts. Nothing you do here is stored on the server. There is no sign-in form here on purpose: to read as yourself, pair an account from your own install (above).</p>
     <p>To read your own subscriptions, run ReddTTYtui on your machine. Your accounts stay there.</p>
     <div class="row"><a class="btn" href="${RELEASES}" rel="noopener">${icon("rocket")} Download (Linux, Windows, desktop app)</a></div>
     <pre class="code">cargo install --git https://github.com/profullstack/reddttytui
@@ -526,7 +657,11 @@ reddttytui mcp        # for AI agents</pre>
 }
 
 async function renderAccounts(r) {
-  if (PUBLIC) return renderGetApp();
+  if (PUBLIC) {
+    const draw = () => { renderGetApp(); bindPairedRows(view, async () => draw()); };
+    draw();
+    return;
+  }
   if (r.q.get("login") === "ok") toast("Signed in");
   if (r.q.get("login_error")) toast(r.q.get("login_error"), true);
   const draw = async () => {
@@ -540,8 +675,17 @@ async function renderAccounts(r) {
 }
 
 async function openSwitcher() {
-  if (PUBLIC) { location.hash = "#/accounts"; return; }
   const sheet = $("#sheet");
+  if (PUBLIC) {
+    sheet.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0;font:600 15px var(--mono)">${icon("users")} Switch account</h2><button class="icon-btn" type="button" data-close aria-label="Close">${icon("close")}</button></div>
+      ${pairedRows()}
+      <p class="hint">Paired accounts are stored on this device only.</p>
+      <div class="row" style="margin-top:12px"><a class="btn" href="#/accounts" data-close>${icon("link")} Pair an account</a></div>`;
+    sheet.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => sheet.close()));
+    bindPairedRows(sheet, async () => { sheet.close(); await route(); });
+    sheet.showModal();
+    return;
+  }
   const draw = async () => {
     const data = await refreshAccountButton();
     sheet.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0;font:600 15px var(--mono)">${icon("users")} Switch account</h2><button class="icon-btn" type="button" data-close aria-label="Close">${icon("close")}</button></div>
@@ -575,6 +719,7 @@ async function renderSettings() {
     </div>
     <div class="panel"><h2>${icon("terminal")} About</h2>
       <p class="hint">ReddTTYtui ${esc(health.version || "")}: one binary with a terminal UI, CLI, MCP server and this web app. Not affiliated with Reddit.</p>
+      <button class="btn" type="button" data-reset>${icon("refresh")} Reload the latest version</button>
     </div>`;
   view.querySelectorAll("[data-theme]").forEach((b) => b.onclick = () => { saveSetting("theme", b.dataset.theme); renderSettings(); });
   view.querySelectorAll("input[data-k]").forEach((i) => i.onchange = () => saveSetting(i.dataset.k, i.checked));
@@ -598,20 +743,30 @@ addEventListener("keydown", (e) => {
 
 // ---- boot ----------------------------------------------------------------------
 document.querySelectorAll(".oi[data-icon]").forEach((el) => { el.textContent = String.fromCodePoint(ICONS[el.dataset.icon] || ICONS.right); });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  // A new release installs a new worker, which takes over this page; reload
+  // once so the page and its scripts come from the same build. (No reload on
+  // the very first install, when there was no worker before.)
+  const hadWorker = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadWorker || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
 (async function boot() {
   try { PUBLIC = !!(await api("health")).public; } catch { /* offline: keep defaults */ }
   if (PUBLIC) {
     document.body.classList.add("public");
-    for (const k of Object.keys(SORTS)) SORTS[k] = ["new", "top"];
     const tab = $('.bottom a[data-nav="accounts"] span:last-child');
-    if (tab) tab.textContent = "App";
-    const notice = $("#notice");
-    if (notice) {
-      notice.innerHTML = `${icon("globe")} Public read-only archive of Reddit via Arctic Shift · newest first · scores as archived · <a href="#/accounts">get the app</a> for your own front page`;
-      notice.hidden = false;
-    }
+    if (tab) tab.textContent = "Account";
   }
+  if (pendingPair !== null) { const payload = pendingPair; pendingPair = null; await openPairLink(payload); }
+  showPublicNotice();
   refreshAccountButton().catch(() => {});
   route();
 })();

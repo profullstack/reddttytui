@@ -13,6 +13,7 @@ pub mod event;
 pub mod library;
 pub mod media;
 pub mod models;
+pub mod pairing;
 pub mod persistence;
 pub mod providers;
 pub mod server;

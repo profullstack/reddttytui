@@ -290,6 +290,20 @@ pub struct ProviderSettings {
     pub html: HtmlSettings,
 }
 
+/// The web app that `reddttytui pair` links to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebSettings {
+    /// Base URL of the web app. Empty means https://reddttytui.pwa.pit.world.
+    pub url: String,
+}
+
+impl WebSettings {
+    pub fn is_default(&self) -> bool {
+        self.url.trim().is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -299,6 +313,8 @@ pub struct Settings {
     pub ui: UiSettings,
     pub reddit: RedditSettings,
     pub provider: ProviderSettings,
+    #[serde(default, skip_serializing_if = "WebSettings::is_default")]
+    pub web: WebSettings,
     pub favorites: Vec<String>,
     pub recent: Vec<String>,
     /// Monotonic revision used for inter-process conflict detection.
@@ -326,6 +342,7 @@ impl Default for Settings {
                 ..RedditSettings::default()
             },
             provider: ProviderSettings::default(),
+            web: WebSettings::default(),
             favorites: Vec::new(),
             recent: Vec::new(),
             revision: 0,

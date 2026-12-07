@@ -178,7 +178,58 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             };
             crate::server::serve(service, host, *port).await
         }
+        Command::Pair { web, no_qr } => pair_command(cli, &settings, web.as_deref(), *no_qr),
     }
+}
+
+/// Web app base URL: --web, then REDDTTYTUI_WEB_URL, then config `web.url`,
+/// then the public instance.
+fn web_url(flag: Option<&str>, settings: &Settings) -> String {
+    let env = std::env::var("REDDTTYTUI_WEB_URL").ok();
+    [
+        flag.map(str::to_string),
+        env,
+        Some(settings.web.url.clone()),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|u| u.trim().to_string())
+    .find(|u| !u.is_empty())
+    .unwrap_or_else(|| crate::pairing::DEFAULT_WEB_URL.to_string())
+}
+
+fn pair_command(cli: &Cli, settings: &Settings, web: Option<&str>, no_qr: bool) -> Result<()> {
+    let store = AccountStore::load_default()?;
+    let account = accounts::resolve_account(&store, cli.account.as_deref())?.ok_or_else(|| {
+        anyhow!(
+            "no saved account to pair. Sign in first (`reddttytui login session` or `reddttytui login oauth`), or pick one with --account <id> (see `reddttytui accounts list`)."
+        )
+    })?;
+    let paired = crate::pairing::PairedAccount::from_account(&account)?;
+    let link = crate::pairing::pair_url(&web_url(web, settings), &crate::pairing::seal(&paired)?)?;
+    eprintln!("Pairing {} ({})", account.display(), account.id);
+    eprintln!();
+    eprintln!("WARNING: this link is a credential. Anyone who has it can read Reddit as");
+    eprintln!("this account until the session is revoked on Reddit (log out everywhere,");
+    eprintln!("or revoke the app at reddit.com/prefs/apps). Do not paste it into chats,");
+    eprintln!("issues or screenshots. Open it only on a device you trust.");
+    eprintln!();
+    if !no_qr && std::io::stdout().is_terminal() {
+        match crate::pairing::qr_lines(&link) {
+            Some(lines) => {
+                for line in lines {
+                    println!("{line}");
+                }
+                println!();
+            }
+            None => eprintln!("(The link is too long for a scannable QR code; copy it instead.)"),
+        }
+    }
+    println!("{link}");
+    eprintln!();
+    eprintln!("The web app keeps the account in that browser only (localStorage). Remove it");
+    eprintln!("there with the trash button in the account switcher.");
+    Ok(())
 }
 
 /// A login before the TUI ever ran must not trigger the first-run setup

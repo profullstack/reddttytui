@@ -1,6 +1,6 @@
 [package]
 name = "reddttytui"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 description = "A modern, image-capable Reddit reader for the terminal"
 license = "MIT"
@@ -35,6 +35,10 @@ url = "2.5.7"
 scraper = "0.29.0"
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json", "query"] }
 getrandom = "0.3"
+# AES-256-GCM for pairing links (already in the tree through rustls).
+aws-lc-rs = "1.19"
+# Terminal QR code for `reddttytui pair` (no dependencies).
+qrcodegen = "1.8"
 
 [dev-dependencies]
 tempfile = "3.27.0"

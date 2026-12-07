@@ -1,0 +1,12 @@
+{
+  "comment": "Test vector for pairing links. Key bytes 0..31, nonce bytes 0xa0..0xab, AAD reddttytui-pair-v1. Made with WebCrypto; the Rust side must produce the same payload. Not a real account.",
+  "account": {
+    "v": 1,
+    "kind": "session",
+    "label": "u/fixture · Old Reddit",
+    "username": "fixture",
+    "cookie": "reddit_session=fixture-not-a-real-cookie"
+  },
+  "payload": "v1.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8.oKGio6Slpqeoqaqr.nToKD3_6Lp0JDOm3JUDirRXfKnn92WBAvmJH5BrHVzvwA2iZxlonSC35JAq-WsyVIzsULQa0cwpjcikr1xX33tXR4E0Kh4KJjJaKaurs4JiuZMTPrKS7QMwHW_7V8znL_OFY2GrB4ab4sn4k8PqIBUo_FYO_GOlZTqPzx9s6mSSgM83dPk-H5CNrq9EH3R-B-Msi",
+  "header": "eyJ2IjoxLCJraW5kIjoic2Vzc2lvbiIsImxhYmVsIjoidS9maXh0dXJlIMK3IE9sZCBSZWRkaXQiLCJ1c2VybmFtZSI6ImZpeHR1cmUiLCJjb29raWUiOiJyZWRkaXRfc2Vzc2lvbj1maXh0dXJlLW5vdC1hLXJlYWwtY29va2llIn0"
+}
