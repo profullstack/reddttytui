@@ -11,6 +11,7 @@ use super::ApiState;
 
 const INDEX: &str = include_str!("assets/index.html");
 const APP_JS: &str = include_str!("assets/app.js");
+const CORE_JS: &str = include_str!("assets/core.js");
 const PAIR_JS: &str = include_str!("assets/pair.js");
 const STYLE: &str = include_str!("assets/style.css");
 const SW: &str = include_str!("assets/sw.js");
@@ -44,6 +45,7 @@ pub fn build_id() -> &'static str {
             env!("CARGO_PKG_VERSION"),
             INDEX,
             APP_JS,
+            CORE_JS,
             PAIR_JS,
             STYLE,
             SW,
@@ -181,6 +183,10 @@ pub fn routes() -> Router<Arc<ApiState>> {
         .route(
             "/app.js",
             get(|| async { asset("text/javascript; charset=utf-8", APP_JS, "no-cache") }),
+        )
+        .route(
+            "/core.js",
+            get(|| async { asset("text/javascript; charset=utf-8", CORE_JS, "no-cache") }),
         )
         .route(
             "/pair.js",

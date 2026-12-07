@@ -230,10 +230,32 @@ reddttytui serve                     # http://127.0.0.1:8787/
 reddttytui serve --host 0.0.0.0 --port 9000
 ```
 
-`serve` hosts a JSON API under `/api` and an installable web app at `/` (feeds
-with infinite scroll, posts with collapsible comments, account switcher with
-add-account forms, dark/light themes). The app is embedded in the binary and
-works at any port. On loopback there is no auth. Any other bind needs a bearer
+`serve` hosts a JSON API under `/api` and an installable web app at `/`. The
+app is embedded in the binary and works at any port.
+
+The web app follows the terminal app:
+
+- **Same keys.** `j`/`k` move, `Enter` opens, `Esc` goes back, `s` sort,
+  `t` top range, `g` go to a subreddit, `/` search (in a community, `Tab`
+  switches to all of Reddit), `r` refresh, `o` open link, `v` image viewer,
+  `b`/`B` bookmark and bookmarks, `m` read/unread, `f` favorite, `i` community
+  info, `y` copy permalink, `M`/`A`/`D` mute and `u` undo, `T` theme, `:`
+  commands. In a post: `c` collapse, `[`/`]` root comments, `p` parent, `z`
+  collapse all, `O` OP only, `n` next unread. `?` shows them all, current
+  screen first. The overlay and the key handler share one table.
+- **Touch first.** Everything also has a button: post actions (Save, Read,
+  View, Open, Copy link, More), comment tools, a communities drawer, swipe in
+  the image viewer. No keyboard needed on a phone.
+- **Your library, in the browser.** Bookmarks (Saved tab, works offline), read
+  state, favorites and local filters (`keyword:`, `sub:`, `author:`,
+  `domain:`, hide read) live in localStorage, as in the terminal app's
+  library. They work on the public instance with no account.
+- **Comments.** Load more replies, depth-coloured rails, OP and mod tags,
+  per-comment permalinks, sort.
+- **All 14 themes**, with the terminal app's colours, plus System.
+- **Back is instant.** Feeds are kept in memory, so Back returns to the same
+  post, position and selection without a refetch. Infinite scroll, with a
+  retry (`R`) when a page fails. On loopback there is no auth. Any other bind needs a bearer
 token: `REDDTTYTUI_API_TOKEN`, or one generated on first use, saved as
 `~/.config/reddttytui/api-token` and printed once together with an
 `/#token=…` link that signs the browser in.
@@ -253,12 +275,13 @@ token: `REDDTTYTUI_API_TOKEN`, or one generated on first use, saved as
 | POST | `/api/login/redlib`, `/api/login/demo` | `{instance}` / no body |
 | GET | `/api/feed?sub=&sort=&t=&after=&limit=` | `sub`: `home`, `popular` or a subreddit |
 | GET | `/api/post/{id}`, `/api/comments/{id}?sort=` | |
+| GET | `/api/more/{id}?children=&sort=` | comments behind a "load more" stub; `children` is its comma-separated id list (max 100) |
 | GET | `/api/subreddit/{name}` | |
 | GET | `/api/search?q=&sub=&sort=&t=&after=&limit=` | |
 | GET | `/api/media?url=` | image proxy for reddit/redd.it/imgur and your Redlib hosts |
 
 On a `serve --public` instance the read routes (`feed`, `post`, `comments`,
-`subreddit`, `search`) also take an optional `X-Reddtty-Account` header for a
+`more`, `subreddit`, `search`) also take an optional `X-Reddtty-Account` header for a
 paired account; see [Use your account on the web app](#use-your-account-on-the-web-app).
 
 For the server's own callback, register `http://127.0.0.1:8787/api/login/oauth/callback`

@@ -5,7 +5,7 @@
 // once (skipWaiting), takes over open pages (clients.claim), and deletes
 // every cache from older builds. The page reloads itself when that happens.
 //
-// The app shell (page, app.js, pair.js, style.css, manifest) is network-first:
+// The app shell (page, app.js, core.js, pair.js, style.css, manifest) is network-first:
 // the network copy wins whenever the server answers, and the cached copy is
 // only an offline fallback. Media and fonts are cache-first. API responses
 // for the public archive are kept only as an offline fallback; requests that
@@ -15,7 +15,7 @@ const SHELL = "reddttytui-shell-" + BUILD;
 const DATA = "reddttytui-data-" + BUILD;
 const MEDIA = "reddttytui-media-v1";
 const FONTS = "reddttytui-fonts-v1";
-const SHELL_FILES = ["./", "app.js", "pair.js", "style.css", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
+const SHELL_FILES = ["./", "app.js", "core.js", "pair.js", "style.css", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 const MAX_MEDIA = 300;
 const MAX_DATA = 200;
 const PAIRED_HEADER = "x-reddtty-account";

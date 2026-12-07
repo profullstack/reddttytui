@@ -153,6 +153,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/feed", get(feed))
         .route("/post/{id}", get(get_post))
         .route("/comments/{id}", get(get_comments))
+        .route("/more/{id}", get(get_more_comments))
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/subscriptions", get(subscriptions))
         .merge(pair_routes())
@@ -281,6 +282,7 @@ fn public_router(state: Arc<ApiState>) -> Router {
         .route("/feed", get(feed))
         .route("/post/{id}", get(get_post))
         .route("/comments/{id}", get(get_comments))
+        .route("/more/{id}", get(get_more_comments))
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/search", get(search))
         .route("/media", get(media))
@@ -313,6 +315,7 @@ fn pairable(path: &str) -> bool {
         || path == "/api/search"
         || path.starts_with("/api/post/")
         || path.starts_with("/api/comments/")
+        || path.starts_with("/api/more/")
         || path.starts_with("/api/subreddit/")
 }
 
@@ -754,6 +757,27 @@ async fn get_comments(
     Query(p): Query<SortParams>,
 ) -> ApiResult<Json<Value>> {
     let comments = service.comments(&id, p.sort.as_deref()).await?;
+    Ok(Json(json!({"post_id": id, "comments": comments})))
+}
+
+#[derive(Deserialize)]
+struct MoreParams {
+    children: String,
+    #[serde(default)]
+    sort: Option<String>,
+}
+
+/// The comments behind a "load more" stub (`children` is its comma-separated
+/// id list). The public archive has whole trees, so it has no stubs to load.
+async fn get_more_comments(
+    Reader(service): Reader,
+    Path(id): Path<String>,
+    Query(p): Query<MoreParams>,
+) -> ApiResult<Json<Value>> {
+    let children = [p.children];
+    let comments = service
+        .more_comments(&id, &children, p.sort.as_deref())
+        .await?;
     Ok(Json(json!({"post_id": id, "comments": comments})))
 }
 

@@ -85,6 +85,58 @@ async fn health_and_feed_post_comments_against_demo() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The first "load more" stub in a comment tree.
+fn first_more(comments: &Value) -> Option<Value> {
+    for c in comments.as_array()? {
+        if c["is_more"] == true {
+            return Some(c.clone());
+        }
+        if let Some(found) = first_more(&c["replies"]) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+#[tokio::test]
+async fn load_more_comments_replaces_a_stub() {
+    let f = fixture(None);
+    let (status, tree) = send(&f.app, get("/api/comments/demo001")).await;
+    assert_eq!(status, StatusCode::OK);
+    let more = first_more(&tree["comments"]).expect("the demo post has a load-more stub");
+    let children: Vec<&str> = more["more_children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert!(!children.is_empty());
+    let path = format!("/api/more/demo001?children={}&sort=new", children.join(","));
+    let (status, loaded) = send(&f.app, get(&path)).await;
+    assert_eq!(status, StatusCode::OK, "{loaded}");
+    assert_eq!(loaded["post_id"], "demo001");
+    assert_eq!(loaded["comments"].as_array().unwrap().len(), children.len());
+
+    for bad in [
+        "/api/more/demo001?children=",
+        "/api/more/demo001?children=a/b",
+        "/api/more/demo001?children=a&sort=bogus",
+        "/api/more/bad%20id?children=a",
+    ] {
+        let (status, err) = send(&f.app, get(bad)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {err}");
+    }
+    let many = (0..101)
+        .map(|i| format!("c{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let (status, _) = send(&f.app, get(&format!("/api/more/demo001?children={many}"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // `children` is required.
+    let (status, _) = send(&f.app, get("/api/more/demo001")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 async fn accounts_add_switch_and_remove() {
     let f = fixture(None);
@@ -230,6 +282,7 @@ async fn pwa_shell_is_embedded() {
     for (path, kind) in [
         ("/", "text/html"),
         ("/app.js", "text/javascript"),
+        ("/core.js", "text/javascript"),
         ("/pair.js", "text/javascript"),
         ("/style.css", "text/css"),
         ("/sw.js", "text/javascript"),
@@ -429,6 +482,14 @@ impl ContentProvider for Marked {
     async fn get_subreddit(&self, name: &str) -> Result<Subreddit, crate::error::ProviderError> {
         self.inner.get_subreddit(name).await
     }
+    async fn get_more_comments(
+        &self,
+        id: &str,
+        children: &[String],
+        sort: CommentSort,
+    ) -> Result<Vec<Comment>, crate::error::ProviderError> {
+        self.inner.get_more_comments(id, children, sort).await
+    }
 }
 
 struct PairedFixture {
@@ -541,6 +602,7 @@ async fn paired_requests_are_personal_and_never_cacheable() {
         "/api/feed?sort=new&limit=3",
         "/api/search?q=rust",
         "/api/subreddit/rust",
+        "/api/more/demo001?children=demo001_more_0",
     ] {
         let response = f
             .app

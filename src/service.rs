@@ -419,6 +419,28 @@ impl Service {
             .map_err(|e| anyhow!("{e}"))
     }
 
+    /// Comments behind a "load more" stub: `children` are the stub's comment
+    /// ids. Reddit answers at most 100 per request, so more is refused.
+    pub async fn more_comments(
+        &self,
+        id: &str,
+        children: &[String],
+        sort: Option<&str>,
+    ) -> Result<Vec<Comment>> {
+        let id = clean_post_id(id)?;
+        let children = clean_comment_ids(children)?;
+        let sort = sort
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(parse_comment_sort)
+            .transpose()?
+            .unwrap_or(CommentSort::Best);
+        self.provider()
+            .get_more_comments(&id, &children, sort)
+            .await
+            .map_err(|e| anyhow!("{e}"))
+    }
+
     /// The active account's subscriptions (empty on the public instance).
     pub async fn subscriptions(&self) -> Result<Vec<String>> {
         if self.public {
@@ -491,9 +513,56 @@ pub fn clean_post_id(raw: &str) -> Result<String> {
     Ok(candidate.to_string())
 }
 
+/// Most comment ids one "load more" request may name (Reddit's own limit).
+pub const MAX_MORE_CHILDREN: usize = 100;
+
+/// Comment ids for a "load more" request: `abc` or `t1_abc`, 1 to 100 of them.
+pub fn clean_comment_ids(raw: &[String]) -> Result<Vec<String>> {
+    let ids: Vec<String> = raw
+        .iter()
+        .flat_map(|s| s.split(','))
+        .map(|s| s.trim().trim_start_matches("t1_").to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if ids.is_empty() {
+        bail!("invalid comment ids: none given");
+    }
+    if ids.len() > MAX_MORE_CHILDREN {
+        bail!("invalid comment ids: at most {MAX_MORE_CHILDREN} per request");
+    }
+    if let Some(bad) = ids.iter().find(|id| {
+        id.len() > 40
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    }) {
+        bail!("invalid comment id `{bad}`");
+    }
+    Ok(ids)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn comment_ids_for_load_more() {
+        assert_eq!(
+            clean_comment_ids(&["t1_abc,def".into(), " ghi ".into()]).unwrap(),
+            vec!["abc", "def", "ghi"]
+        );
+        assert!(clean_comment_ids(&[]).is_err());
+        assert!(clean_comment_ids(&[",,".into()]).is_err());
+        assert!(clean_comment_ids(&["a/b".into()]).is_err());
+        let many = (0..=MAX_MORE_CHILDREN)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>();
+        assert!(clean_comment_ids(&many).is_err());
+        assert_eq!(
+            clean_comment_ids(&many[..MAX_MORE_CHILDREN]).unwrap().len(),
+            100
+        );
+    }
 
     #[test]
     fn feed_specs_and_ids() {
