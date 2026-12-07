@@ -48,8 +48,6 @@ pub fn with(icon: Option<&str>, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn every_name_we_use_exists_in_the_pack() {
         for name in [
