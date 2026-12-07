@@ -17,6 +17,7 @@ pub fn render(
     provider_status: Option<&str>,
     loading: bool,
     spinner: &str,
+    account: Option<&str>,
     theme: &Theme,
 ) -> (u16, bool) {
     if area.height == 0 || area.width == 0 {
@@ -83,7 +84,9 @@ pub fn render(
             .add_modifier(Modifier::BOLD),
     );
     let title = crate::utils::text::sanitize(title);
-    let lead = (width(&brand_text(area.width)) + width(&theme_chip(area.width)) + 3) as u16;
+    let chip = account_chip(area.width, account);
+    let lead =
+        (width(&brand_text(area.width)) + width(&theme_chip(area.width)) + width(&chip) + 3) as u16;
     let title_width =
         area.width
             .saturating_sub(lead)
@@ -95,6 +98,16 @@ pub fn render(
         Span::styled(
             theme_chip(area.width),
             Style::default().fg(theme.accent).bg(theme.surface_alt),
+        ),
+        Span::styled(
+            chip.clone(),
+            Style::default()
+                .fg(if account.is_some() {
+                    theme.success
+                } else {
+                    theme.info
+                })
+                .bg(theme.surface_alt),
         ),
         Span::styled(" › ", Style::default().fg(theme.muted)),
         Span::styled(title, Style::default().fg(theme.text_dim)),
@@ -152,6 +165,7 @@ pub fn register_hits(
     area: Rect,
     right_width: u16,
     show_help: bool,
+    account: Option<&str>,
     hit_map: &mut crate::app::hit::HitMap,
 ) {
     use crate::app::hit::HitTarget;
@@ -170,6 +184,13 @@ pub fn register_hits(
         hit_map.push(
             Rect::new(area.x + brand_w, area.y, theme_w, 1),
             HitTarget::Command(CommandId::ThemeNext),
+        );
+    }
+    let chip_w = width(&account_chip(area.width, account)) as u16;
+    if chip_w > 0 {
+        hit_map.push(
+            Rect::new(area.x + brand_w + theme_w, area.y, chip_w, 1),
+            HitTarget::Key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT)),
         );
     }
     if right_width == 0 || right_width >= area.width {
@@ -196,6 +217,27 @@ fn brand_text(columns: u16) -> String {
     } else {
         format!(" {} REDDTTYTUI ", crate::ui::icons::brand())
     }
+}
+
+/// The signed-in account, or a "Log in" button, between the theme chip and
+/// the breadcrumb. Shortened on narrow screens, hidden on tiny ones.
+fn account_chip(columns: u16, account: Option<&str>) -> String {
+    if columns < 60 {
+        return String::new();
+    }
+    let icon = crate::ui::icons::icon(if account.is_some() {
+        "user-circle"
+    } else {
+        "log-in"
+    });
+    let text = match account {
+        Some(label) => label.split(" · ").next().unwrap_or(label).to_string(),
+        None => "Log in".to_string(),
+    };
+    format!(
+        " {icon} {} ",
+        ellipsize(&crate::utils::text::sanitize(&text), 24)
+    )
 }
 
 fn theme_chip(columns: u16) -> String {

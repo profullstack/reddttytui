@@ -142,6 +142,7 @@ impl ContextMenu {
                 ContextItem::new("compass", "Go to subreddit", "g", KeyCode::Char('g')),
                 ContextItem::new("bookmark", "Bookmarks", "B", KeyCode::Char('B')),
                 ContextItem::new("command", "Command palette", ":", KeyCode::Char(':')),
+                ContextItem::new("user-circle", "Accounts", "L", KeyCode::Char('L')),
                 ContextItem::new("settings", "Settings", "S", KeyCode::Char('S')),
                 ContextItem::new("help", "Help", "?", KeyCode::Char('?')),
             ],

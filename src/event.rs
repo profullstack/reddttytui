@@ -61,4 +61,8 @@ pub enum AppEvent {
         request: u64,
         result: Result<FeedPage, ProviderError>,
     },
+    /// A login started from the Accounts panel finished.
+    AccountLoggedIn {
+        result: Result<crate::accounts::Account, String>,
+    },
 }

@@ -1,3 +1,4 @@
+pub mod accounts_panel;
 pub mod comment_tree;
 pub mod context_menu;
 pub mod post_card;

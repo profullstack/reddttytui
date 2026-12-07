@@ -54,9 +54,16 @@ pub fn render(frame: &mut Frame, app: &mut App) {
                 .map(|status| status.label()),
             loading,
             spinner,
+            app.account_label.as_deref(),
             &theme,
         );
-        widgets::top_bar::register_hits(root.top, right_width, show_help, &mut app.hit_map);
+        widgets::top_bar::register_hits(
+            root.top,
+            right_width,
+            show_help,
+            app.account_label.as_deref(),
+            &mut app.hit_map,
+        );
     }
 
     {
@@ -178,6 +185,18 @@ pub fn render(frame: &mut Frame, app: &mut App) {
 
     if let Some(menu) = &app.context_menu {
         widgets::context_menu::render(frame, menu, &theme, &mut app.hit_map);
+    }
+
+    if let (Some(panel), Some(store)) = (&app.accounts_panel, &app.accounts) {
+        widgets::accounts_panel::render(
+            frame,
+            panel,
+            store.list(),
+            store.active_id(),
+            spinner_char(app.spinner),
+            &theme,
+            &mut app.hit_map,
+        );
     }
 }
 

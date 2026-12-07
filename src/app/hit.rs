@@ -41,6 +41,10 @@ pub enum HitTarget {
     ContextItem(usize),
     /// A button that runs a command-palette command.
     Command(crate::app::modal::CommandId),
+    /// A row of the Accounts panel (account, add row, or add choice).
+    PanelRow(usize),
+    /// The remove button on an account row.
+    PanelRemove(usize),
 }
 
 #[derive(Clone, Debug)]

@@ -382,6 +382,18 @@ At wide terminals entries are shown in two columns; the footer reports the
 visible range and how many rows remain. Narrow terminals use one column and a
 scrollable list.
 
+## Accounts
+
+| Key | Action |
+|---|---|
+| `L` | Open Accounts: every saved account, one click/Enter to switch |
+| `a` | Add account: Old Reddit session cookie, Reddit OAuth (approved app), Redlib, demo |
+| `d` | Remove the selected account |
+| `Tab` | (OAuth) move between client id and secret |
+| `Esc` | Back / close |
+
+Accounts are shared with `reddttytui accounts`, the MCP server and the web app.
+
 ## Mouse
 
 Mouse support is enabled by default (`ui.mouse_enabled = true`).
@@ -413,6 +425,7 @@ Mouse support is enabled by default (`ui.mouse_enabled = true`).
 | Click the brand | Go Home |
 | Click the theme chip | Cycle themes |
 | Click the source badge | Change source |
+| Click the account chip (`Log in` / `u/name`) | Open Accounts |
 
 Every menu item and hint is the same key press the keyboard uses, so mouse and
 keyboard can never disagree. Mouse support supplements the keyboard; it never

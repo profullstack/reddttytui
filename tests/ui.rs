@@ -1677,3 +1677,110 @@ async fn status_bar_hints_are_clickable_keys() {
         "clicking the hint did not open the sort menu"
     );
 }
+
+fn temp_store() -> reddttytui::accounts::AccountStore {
+    let path = test_config_path().with_file_name("accounts.toml");
+    reddttytui::accounts::AccountStore::load(&path).expect("temp account store")
+}
+
+fn click(app: &mut App, target: impl Fn(&reddttytui::app::hit::HitTarget) -> bool) {
+    use reddttytui::tui::input::{MouseButton, MouseEvent, MouseEventKind};
+    let rect = app
+        .hit_map
+        .iter()
+        .filter(|area| target(&area.target))
+        .map(|area| area.rect)
+        .last()
+        .expect("target is on screen");
+    app.handle_mouse(MouseEvent::new(
+        MouseEventKind::Down(MouseButton::Left),
+        rect.x,
+        rect.y,
+    ));
+}
+
+#[tokio::test]
+async fn accounts_panel_adds_switches_and_removes_by_mouse() {
+    use reddttytui::app::hit::HitTarget;
+    let (mut app, _provider, _posts) = app_with_posts(120, 36).await;
+    app.accounts = Some(temp_store());
+    draw(&mut app, 120, 36);
+
+    // The top bar offers a "Log in" chip that opens the panel.
+    let text = screen(&draw(&mut app, 120, 36));
+    assert!(text.contains("Log in"), "{text}");
+    click(
+        &mut app,
+        |t| matches!(t, HitTarget::Key(k) if k.code == reddttytui::tui::input::KeyCode::Char('L')),
+    );
+    assert!(app.accounts_panel.is_some(), "the chip opened no panel");
+    let text = screen(&draw(&mut app, 120, 36));
+    assert!(text.contains("Add account"), "{text}");
+
+    // Add row -> chooser -> Demo.
+    click(&mut app, |t| matches!(t, HitTarget::PanelRow(0)));
+    let text = screen(&draw(&mut app, 120, 36));
+    assert!(
+        text.contains("Old Reddit session") && text.contains("Reddit OAuth"),
+        "{text}"
+    );
+    click(&mut app, |t| matches!(t, HitTarget::PanelRow(3)));
+    assert!(
+        app.accounts_panel.is_none(),
+        "adding demo should close the panel"
+    );
+    assert_eq!(app.accounts.as_ref().unwrap().active_id(), Some("demo"));
+    assert!(app.account_label.as_deref().unwrap_or("").contains("Demo"));
+    let text = screen(&draw(&mut app, 120, 36));
+    assert!(!text.contains("Log in"), "{text}");
+
+    // Remove it again from the panel.
+    app.open_accounts_panel();
+    draw(&mut app, 120, 36);
+    click(&mut app, |t| matches!(t, HitTarget::PanelRemove(0)));
+    assert!(app.accounts.as_ref().unwrap().list().is_empty());
+    assert!(app.account_label.is_none());
+}
+
+#[tokio::test]
+async fn session_cookie_step_masks_the_secret_and_reports_errors() {
+    use reddttytui::app::accounts_panel::{AccountsPanel, PanelMode};
+    let (mut app, _provider, _posts) = app_with_posts(120, 36).await;
+    app.accounts = Some(temp_store());
+    let mut panel = AccountsPanel::default();
+    panel.go(PanelMode::Cookie);
+    panel.paste("supersecretcookievalue123");
+    panel.error = Some("Reddit rejected the cookie".into());
+    app.accounts_panel = Some(panel);
+    let text = screen(&draw(&mut app, 120, 36));
+    assert!(
+        !text.contains("supersecretcookievalue123"),
+        "cookie shown in clear: {text}"
+    );
+    assert!(text.contains("supe"), "{text}");
+    assert!(text.contains("Reddit rejected the cookie"), "{text}");
+}
+
+#[tokio::test]
+async fn redlib_account_is_added_from_typed_url() {
+    use reddttytui::tui::input::{KeyCode, KeyEvent, KeyModifiers};
+    let (mut app, _provider, _posts) = app_with_posts(120, 36).await;
+    app.accounts = Some(temp_store());
+    app.handle_key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT));
+    app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    app.handle_event(reddttytui::event::AppEvent::Paste(
+        "https://redlib.example".into(),
+    ));
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let store = app.accounts.as_ref().unwrap();
+    assert_eq!(
+        store.list().len(),
+        1,
+        "{:?}",
+        app.accounts_panel.as_ref().map(|p| &p.error)
+    );
+    assert!(store.active().unwrap().display().contains("Redlib"));
+}

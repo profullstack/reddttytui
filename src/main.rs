@@ -270,6 +270,16 @@ async fn run() -> Result<()> {
     app.no_color = no_color;
     app.config_corrupt = config_corrupt;
     app.config_recovery = config_recovery;
+    // Show who is signed in. An explicit --demo/--provider session is not an
+    // account session, so it shows "Log in" instead.
+    if cli.provider.is_none() && !cli.demo {
+        let store = app.account_store();
+        let active = match &cli.account {
+            Some(id) => store.get(id).cloned(),
+            None => store.active().cloned(),
+        };
+        app.account_label = active.map(|account| account.display());
+    }
 
     let initial_size = terminal.size();
     app.set_size(initial_size.width, initial_size.height);
