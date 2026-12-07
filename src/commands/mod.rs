@@ -1,0 +1,422 @@
+//! Subcommand dispatch: CLI, MCP server and HTTP API / PWA.
+//!
+//! `main` calls [`dispatch`] first; `None` means "no subcommand, run the TUI".
+
+pub mod mcp;
+
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+
+use crate::accounts::{self, Account, AccountStore, login};
+use crate::cli::{AccountsAction, Cli, Command, LoginMethod};
+use crate::config::Settings;
+use crate::models::{Comment, Post, PostContent};
+use crate::service::{FeedOut, FeedQuery, SearchQuery, Service};
+use crate::utils::text::{format_count, sanitize};
+use crate::utils::time::relative_now;
+
+/// Run the subcommand, if any. `None` means the caller should start the TUI.
+pub async fn dispatch(cli: &Cli) -> Option<Result<()>> {
+    let command = cli.command.as_ref()?;
+    Some(run(cli, command).await)
+}
+
+/// Settings for non-TUI surfaces with the same session flags as the TUI.
+pub fn load_settings(cli: &Cli) -> Result<(Settings, PathBuf)> {
+    let path = match &cli.config {
+        Some(path) => path.clone(),
+        None => Settings::migrate_default_config().0,
+    };
+    let mut settings = Settings::load_checked(&path).settings;
+    if let Some(provider) = cli.provider {
+        settings.provider.kind = provider.into();
+    }
+    if let Some(instance) = &cli.redlib_instance {
+        settings.provider.html.redlib_instance =
+            crate::config::validate_html_base(instance).map_err(|e| anyhow!(e))?;
+    }
+    if cli.allow_network {
+        settings.provider.html.allow_network = true;
+    }
+    Ok((settings, path))
+}
+
+/// Build the shared service for this process from the CLI flags.
+pub fn build_service(cli: &Cli, settings: Settings) -> Result<Service> {
+    if cli.demo
+        && cli
+            .provider
+            .is_some_and(|p| p != crate::cli::ProviderArg::Demo)
+    {
+        bail!("--demo and --provider select different sources; choose one");
+    }
+    let store = AccountStore::load_default()?;
+    // --provider means "use config.toml + this provider", not a saved account.
+    let pinned = if cli.provider.is_some() {
+        Some(accounts::IMPLICIT_ID)
+    } else {
+        cli.account.as_deref()
+    };
+    Service::new(settings, store, pinned, cli.demo)
+}
+
+async fn run(cli: &Cli, command: &Command) -> Result<()> {
+    let (settings, config_path) = load_settings(cli)?;
+    match command {
+        Command::Login { method } => login_command(cli, method, settings, &config_path).await,
+        Command::Accounts { action } => {
+            let service = build_service(cli, settings)?;
+            accounts_command(&service, action.as_ref())
+        }
+        Command::Feed {
+            sub,
+            sort,
+            time,
+            limit,
+            after,
+            json,
+        } => {
+            let service = build_service(cli, settings)?;
+            let page = service
+                .feed(FeedQuery {
+                    sub: sub.clone(),
+                    sort: sort.clone(),
+                    time: time.clone(),
+                    after: after.clone(),
+                    limit: Some(*limit),
+                })
+                .await?;
+            print_feed(&page, *json)
+        }
+        Command::Search {
+            query,
+            sub,
+            sort,
+            limit,
+            json,
+        } => {
+            let service = build_service(cli, settings)?;
+            let page = service
+                .search(SearchQuery {
+                    query: query.join(" "),
+                    sub: sub.clone(),
+                    sort: sort.clone(),
+                    limit: Some(*limit),
+                    ..Default::default()
+                })
+                .await?;
+            print_feed(&page, *json)
+        }
+        Command::Post { id, json } => {
+            let service = build_service(cli, settings)?;
+            let post = service.post(id).await?;
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&post)?);
+            } else {
+                print_post(&post);
+            }
+            Ok(())
+        }
+        Command::Comments { id, sort, json } => {
+            let service = build_service(cli, settings)?;
+            let comments = service.comments(id, sort.as_deref()).await?;
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&comments)?);
+            } else if comments.is_empty() {
+                println!("(no comments)");
+            } else {
+                let mut out = String::new();
+                for comment in &comments {
+                    render_comment(comment, 0, &mut out);
+                }
+                print!("{out}");
+            }
+            Ok(())
+        }
+        Command::Mcp => {
+            let service = Arc::new(build_service(cli, settings)?);
+            mcp::serve(service).await
+        }
+        Command::Serve { host, port } => {
+            let service = Arc::new(build_service(cli, settings)?);
+            crate::server::serve(service, host, *port).await
+        }
+    }
+}
+
+/// A login before the TUI ever ran must not trigger the first-run setup
+/// screen, so make sure a default config file exists.
+fn ensure_config(path: &std::path::Path) {
+    if !path.exists() {
+        let _ = Settings::default().write_new(path);
+    }
+}
+
+async fn read_line_from_stdin(prompt: &str) -> Result<String> {
+    if std::io::stdin().is_terminal() {
+        eprint!("{prompt}");
+        let _ = std::io::stderr().flush();
+    }
+    // A detached std thread, not tokio's stdin: an abandoned tokio stdin read
+    // would keep the runtime (and the process) alive after the login is done.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let result = std::io::stdin().read_line(&mut line).map(|_| line);
+        let _ = tx.send(result);
+    });
+    let line = rx
+        .await
+        .map_err(|_| anyhow!("stdin reader stopped"))?
+        .context("could not read stdin")?;
+    Ok(line.trim().to_string())
+}
+
+async fn login_command(
+    cli: &Cli,
+    method: &LoginMethod,
+    settings: Settings,
+    config_path: &std::path::Path,
+) -> Result<()> {
+    let account = match method {
+        LoginMethod::Oauth {
+            client_id,
+            secret,
+            redirect_uri,
+            paste,
+            timeout,
+        } => {
+            oauth_cli(
+                client_id,
+                secret.as_deref(),
+                redirect_uri.as_deref(),
+                *paste,
+                *timeout,
+                &settings,
+            )
+            .await?
+        }
+        LoginMethod::Session { cookie } => {
+            let cookie = match cookie {
+                Some(cookie) => cookie.clone(),
+                None => {
+                    read_line_from_stdin(
+                        "Paste your old.reddit.com `reddit_session` cookie (or the whole Cookie header): ",
+                    )
+                    .await?
+                }
+            };
+            eprintln!("Checking the session with old.reddit.com…");
+            login::session_login(&cookie, &settings).await?
+        }
+        LoginMethod::Redlib { instance } => Account::redlib(instance)?,
+        LoginMethod::Demo => Account::demo(),
+    };
+    let store = AccountStore::load_default()?;
+    let service = Service::new(settings, store, None, cli.demo)?;
+    let summary = service.add(account)?;
+    ensure_config(config_path);
+    println!(
+        "Added {} (id `{}`), now active.",
+        summary.display, summary.id
+    );
+    Ok(())
+}
+
+async fn oauth_cli(
+    client_id: &str,
+    secret: Option<&str>,
+    redirect_uri: Option<&str>,
+    paste: bool,
+    timeout: u64,
+    settings: &Settings,
+) -> Result<Account> {
+    let flow = login::oauth_begin(client_id, secret, redirect_uri);
+    eprintln!(
+        "Open this URL, approve access, and come back:\n\n  {}\n",
+        flow.authorize_url
+    );
+    if !paste && std::io::stdout().is_terminal() {
+        let _ = crate::utils::browser::open_url(&flow.authorize_url);
+    }
+    let code = if paste {
+        read_line_from_stdin("Paste the redirected URL (or just the code): ").await?
+    } else {
+        eprintln!(
+            "Waiting for the redirect to {} … (over SSH, paste the redirected URL here instead)",
+            flow.redirect_uri
+        );
+        let wait = login::oauth_wait_localhost(&flow, Duration::from_secs(timeout));
+        let pasted = read_line_from_stdin("");
+        tokio::pin!(wait);
+        tokio::pin!(pasted);
+        tokio::select! {
+            caught = &mut wait => match caught {
+                Ok(code) => code,
+                Err(error) => {
+                    eprintln!("Localhost listener: {error:#}");
+                    pasted.await?
+                }
+            },
+            line = &mut pasted => line?,
+        }
+    };
+    eprintln!("Exchanging the code with Reddit…");
+    login::oauth_finish(&flow, &code, settings).await
+}
+
+fn accounts_command(service: &Service, action: Option<&AccountsAction>) -> Result<()> {
+    match action {
+        None | Some(AccountsAction::List { json: false }) => {
+            for row in service.accounts() {
+                println!(
+                    "{} {:<28} {:<14} {}{}",
+                    if row.active { "*" } else { " " },
+                    row.id,
+                    row.kind_label,
+                    row.display,
+                    row.detail
+                        .as_deref()
+                        .map(|d| format!("  ({d})"))
+                        .unwrap_or_default()
+                );
+            }
+            Ok(())
+        }
+        Some(AccountsAction::List { json: true }) => {
+            println!("{}", serde_json::to_string_pretty(&service.accounts())?);
+            Ok(())
+        }
+        Some(AccountsAction::Use { id }) => {
+            let summary = service.switch(id)?;
+            println!("Active account: {} (`{}`)", summary.display, summary.id);
+            Ok(())
+        }
+        Some(AccountsAction::Remove { id }) => {
+            service.remove(id)?;
+            println!(
+                "Removed `{id}`. Active: {}",
+                service.active_summary().display
+            );
+            Ok(())
+        }
+        Some(AccountsAction::Whoami { json }) => {
+            let info = service.info();
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&info)?);
+            } else {
+                println!(
+                    "{} (`{}`) via {}",
+                    info.account.display, info.account.id, info.provider
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+fn print_feed(page: &FeedOut, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(page)?);
+        return Ok(());
+    }
+    println!("{} · {}", page.feed, page.sort.label());
+    if page.posts.is_empty() {
+        println!("(no posts)");
+    }
+    for post in &page.posts {
+        println!(
+            "{:>6} ↑ {:>5} 💬  r/{}  {}",
+            format_count(post.score),
+            format_count(post.num_comments as i64),
+            sanitize(&post.subreddit),
+            sanitize(&post.title)
+        );
+        println!(
+            "                 {} · u/{} · {} · {}",
+            post.id,
+            sanitize(&post.author),
+            relative_now(post.created_utc),
+            post.content.kind_label()
+        );
+    }
+    if let Some(after) = &page.after {
+        println!("\nmore: --after '{after}'");
+    }
+    Ok(())
+}
+
+fn post_url(post: &Post) -> Option<String> {
+    match &post.content {
+        PostContent::Image { url }
+        | PostContent::Link { url, .. }
+        | PostContent::Video { url, .. } => Some(url.clone()),
+        PostContent::Gallery { items } => items.first().map(|i| i.url.clone()),
+        _ => None,
+    }
+}
+
+fn print_post(post: &Post) {
+    println!("{}", sanitize(&post.title));
+    println!(
+        "r/{} · u/{} · {} · {} points · {} comments · {}",
+        sanitize(&post.subreddit),
+        sanitize(&post.author),
+        relative_now(post.created_utc),
+        format_count(post.score),
+        post.num_comments,
+        post.content.kind_label()
+    );
+    if let Some(url) = post_url(post) {
+        println!("{}", sanitize(&url));
+    }
+    if let Some(link) = post.reddit_url() {
+        println!("{}", sanitize(&link));
+    }
+    if !post.body.trim().is_empty() {
+        println!("\n{}", sanitize(&post.body));
+    }
+}
+
+fn render_comment(comment: &Comment, depth: usize, out: &mut String) {
+    let pad = "  ".repeat(depth);
+    if comment.is_more {
+        out.push_str(&format!("{pad}[+{} more replies]\n", comment.more_count));
+        return;
+    }
+    out.push_str(&format!(
+        "{pad}u/{} · {} points · {}\n",
+        sanitize(&comment.author),
+        format_count(comment.score),
+        relative_now(comment.created_utc)
+    ));
+    for line in sanitize(&comment.body).lines() {
+        out.push_str(&format!("{pad}  {line}\n"));
+    }
+    out.push('\n');
+    for reply in &comment.replies {
+        render_comment(reply, depth + 1, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comment_tree_renders_with_indentation() {
+        let mut parent = Comment::new("a", "alice", "hello");
+        parent.replies.push(Comment::new("b", "bob", "hi\nthere"));
+        parent.replies.push(Comment::more("m", 3, vec![]));
+        let mut out = String::new();
+        render_comment(&parent, 0, &mut out);
+        assert!(out.contains("u/alice"));
+        assert!(out.contains("  u/bob"));
+        assert!(out.contains("    there"));
+        assert!(out.contains("  [+3 more replies]"));
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use reqwest::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER};
+use reqwest::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HeaderValue, RETRY_AFTER};
 use url::Url;
 
 use crate::error::ProviderError;
@@ -20,6 +20,9 @@ pub struct HtmlClientConfig {
     /// an explanatory error instead of touching the network.
     pub allow_network: bool,
     pub timeout: Duration,
+    /// Optional `Cookie` header value (a signed-in Old Reddit session). Sent
+    /// only to the configured origin and never logged.
+    pub cookie: Option<String>,
 }
 
 impl HtmlClientConfig {
@@ -29,14 +32,59 @@ impl HtmlClientConfig {
             user_agent: user_agent.into(),
             allow_network: false,
             timeout: Duration::from_secs(20),
+            cookie: None,
         }
     }
+}
+
+/// Normalise user input into a `Cookie` header value.
+///
+/// Accepts a bare `reddit_session` value, a `name=value; other=value` cookie
+/// string, or a pasted `Cookie: ...` header line. Control characters are
+/// rejected so the value can never smuggle a second header.
+pub fn normalize_cookie(raw: &str) -> Result<String, ProviderError> {
+    let mut value = raw.trim();
+    if value.len() >= 7 && value[..7].eq_ignore_ascii_case("cookie:") {
+        value = value[7..].trim();
+    }
+    if value.is_empty() {
+        return Err(ProviderError::InvalidInput("the cookie is empty".into()));
+    }
+    if value.chars().any(|c| c.is_control()) {
+        return Err(ProviderError::InvalidInput(
+            "the cookie contains control characters or line breaks".into(),
+        ));
+    }
+    let header = if value.contains('=') {
+        value
+            .split(';')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("; ")
+    } else {
+        format!("reddit_session={value}")
+    };
+    HeaderValue::from_str(&header).map_err(|_| {
+        ProviderError::InvalidInput("the cookie is not a valid header value".into())
+    })?;
+    Ok(header)
+}
+
+/// Build a sensitive header value so it is redacted from debug output.
+pub(crate) fn cookie_header(cookie: &str) -> Result<HeaderValue, ProviderError> {
+    let mut value = HeaderValue::from_str(&normalize_cookie(cookie)?).map_err(|_| {
+        ProviderError::InvalidInput("the cookie is not a valid header value".into())
+    })?;
+    value.set_sensitive(true);
+    Ok(value)
 }
 
 pub struct HtmlClient {
     base: Url,
     http: reqwest::Client,
     allow_network: bool,
+    cookie: Option<HeaderValue>,
 }
 
 impl HtmlClient {
@@ -80,15 +128,25 @@ impl HtmlClient {
             }))
             .build()
             .map_err(|e| ProviderError::Network(format!("could not create HTTP client: {e}")))?;
+        let cookie = match config.cookie.as_deref() {
+            Some(raw) => Some(cookie_header(raw)?),
+            None => None,
+        };
         Ok(Self {
             base,
             http,
             allow_network: config.allow_network,
+            cookie,
         })
     }
 
     pub fn base(&self) -> &Url {
         &self.base
+    }
+
+    /// True when requests carry a signed-in session cookie.
+    pub fn has_session(&self) -> bool {
+        self.cookie.is_some()
     }
 
     pub fn ensure_allowed(&self) -> Result<(), ProviderError> {
@@ -124,13 +182,14 @@ impl HtmlClient {
             ));
         }
 
-        let response = self
+        let mut request = self
             .http
             .get(url.clone())
-            .header(ACCEPT, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1")
-            .send()
-            .await
-            .map_err(map_reqwest_error)?;
+            .header(ACCEPT, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1");
+        if let Some(cookie) = &self.cookie {
+            request = request.header(COOKIE, cookie.clone());
+        }
+        let response = request.send().await.map_err(map_reqwest_error)?;
 
         let status = response.status();
         if !status.is_success() {
@@ -160,10 +219,13 @@ impl HtmlClient {
                 return Err(ProviderError::RateLimited { retry_after: retry });
             }
             if status == reqwest::StatusCode::UNAUTHORIZED {
-                return Err(ProviderError::LoginRequired(
-                    "the source rejected the request as unauthenticated. HTML mode cannot sign in."
-                        .into(),
-                ));
+                return Err(ProviderError::LoginRequired(if self.cookie.is_some() {
+                    "the source rejected the saved session cookie. Log in again with `reddttytui login session`."
+                        .into()
+                } else {
+                    "the source rejected the request as unauthenticated. Add a session account with `reddttytui login session`."
+                        .into()
+                }));
             }
             if status == reqwest::StatusCode::FORBIDDEN {
                 return Err(ProviderError::Forbidden(
@@ -272,6 +334,48 @@ fn map_reqwest_error(error: reqwest::Error) -> ProviderError {
         ProviderError::Network("the source redirected outside its configured origin".into())
     } else {
         ProviderError::Network(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod cookie_tests {
+    use super::*;
+
+    #[test]
+    fn bare_value_becomes_reddit_session() {
+        assert_eq!(
+            normalize_cookie("  abc123  ").unwrap(),
+            "reddit_session=abc123"
+        );
+    }
+
+    #[test]
+    fn cookie_strings_and_header_lines_are_normalised() {
+        assert_eq!(
+            normalize_cookie("Cookie: reddit_session=abc;  token_v2=x ;").unwrap(),
+            "reddit_session=abc; token_v2=x"
+        );
+        assert_eq!(
+            normalize_cookie("reddit_session=abc").unwrap(),
+            "reddit_session=abc"
+        );
+    }
+
+    #[test]
+    fn header_injection_and_empty_values_are_rejected() {
+        assert!(normalize_cookie("abc\r\nX-Evil: 1").is_err());
+        assert!(normalize_cookie("   ").is_err());
+        assert!(normalize_cookie("Cookie:").is_err());
+    }
+
+    #[test]
+    fn cookie_header_is_marked_sensitive() {
+        let value = cookie_header("abc").unwrap();
+        assert!(value.is_sensitive());
+        let mut config = HtmlClientConfig::new("https://old.reddit.com", "reddttytui-test");
+        config.cookie = Some("abc".into());
+        let client = HtmlClient::new(&config).unwrap();
+        assert!(client.has_session());
     }
 }
 

@@ -116,6 +116,31 @@ Unacceptable options (not implemented, by design):
 - **A descriptive User-Agent is expected.** Set a unique value identifying the
   application and a contact. Reddit may block generic or misleading agents.
 
+## Old Reddit session login (your own account, at your own risk)
+
+`reddttytui login session` (and the web app's "Old Reddit session" form) lets a
+user paste the `reddit_session` cookie from their own logged-in browser. It is
+verified once against `https://old.reddit.com/api/me.json`, the username is
+recorded, and the Old Reddit HTML provider then sends that cookie on every
+request, so the home feed is the user's subscribed front page.
+
+Be clear about what this is:
+
+- It is **not** the Data API and **not** an approved integration. It is the
+  user's own account read through their own client, the same pages their browser
+  would load, and it is used at the user's own risk under Reddit's User
+  Agreement. Reddit may block it, expire the session, or act on the account.
+- ReddTTYtui never asks for a password, never logs in on the user's behalf, never
+  rotates identities and never bypasses CAPTCHAs, rate limits or blocks.
+- The cookie is a full session credential. It is stored only in
+  `accounts.toml` (mode 0600), masked in every listing, marked sensitive in HTTP
+  headers, sent only to `old.reddit.com`, and removed by
+  `reddttytui accounts remove <id>`. Logging out of Reddit in the browser
+  invalidates it.
+- Adding a session account is the user's explicit opt-in to network access for
+  that source; `provider.html.allow_network` does not need to be set for it.
+- Use is read-only: ReddTTYtui does not vote, post, comment or message.
+
 ## HTML providers are not the Data API
 
 ReddTTYtui also contains optional, read-only HTML providers:
@@ -218,9 +243,15 @@ Security properties:
   the config file. Environment variables override config values.
 - An access token is refreshed once after a `401`, then the request fails with an
   explicit authentication error. There is no infinite retry loop.
-- ReddTTYtui does not implement the interactive authorization-code browser flow
-  yet. Live user-context use requires supplying a refresh token obtained through
-  Reddit's documented OAuth flow.
+- `reddttytui login oauth` implements the authorization-code flow for an
+  already-approved app (`duration=permanent`, scopes
+  `identity read mysubreddits history`). A loopback listener catches the
+  redirect (default `http://127.0.0.1:65010/reddit_callback`); over SSH the
+  user pastes the redirected URL or the code. The `state` value is checked.
+  Installed apps have no secret and authenticate with an empty one. The refresh
+  token and username are saved in `accounts.toml` (mode 0600) and never logged.
+  This does not create API access: it only works for client ids Reddit already
+  approved, until Reddit's cutoff.
 
 ### Rate limiting
 

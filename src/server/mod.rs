@@ -1,0 +1,742 @@
+//! `reddttytui serve`: JSON API under `/api` and the embedded PWA at `/`.
+//!
+//! Loopback binds need no auth. Any other bind requires a bearer token
+//! (`REDDTTYTUI_API_TOKEN`, or one generated once and saved in the config
+//! directory). The OAuth callback is authorised by its single-use `state`.
+
+mod assets;
+
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use axum::Json;
+use axum::Router;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
+use axum::routing::{delete, get, post};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::accounts::login::{self, OAuthLogin};
+use crate::accounts::{Account, AccountSummary};
+use crate::service::{FeedQuery, SearchQuery, Service};
+
+const MAX_MEDIA_BYTES: usize = 25 * 1024 * 1024;
+const LOGIN_TTL: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Clone, Debug)]
+enum LoginStatus {
+    Pending,
+    Done(AccountSummary),
+    Failed(String),
+}
+
+struct PendingLogin {
+    login: OAuthLogin,
+    status: LoginStatus,
+    started: std::time::Instant,
+}
+
+pub struct ApiState {
+    service: Arc<Service>,
+    token: Option<String>,
+    /// This server's own OAuth callback URL (default redirect for the PWA).
+    callback_url: String,
+    logins: Mutex<HashMap<String, PendingLogin>>,
+    http: reqwest::Client,
+}
+
+impl ApiState {
+    pub fn new(service: Arc<Service>, token: Option<String>, callback_url: String) -> Arc<Self> {
+        let http = reqwest::Client::builder()
+            .user_agent(service.settings().reddit.user_agent.clone())
+            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("HTTP client");
+        Arc::new(Self {
+            service,
+            token,
+            callback_url,
+            logins: Mutex::new(HashMap::new()),
+            http,
+        })
+    }
+
+    fn logins(&self) -> std::sync::MutexGuard<'_, HashMap<String, PendingLogin>> {
+        let mut guard = self.logins.lock().unwrap_or_else(|e| e.into_inner());
+        guard.retain(|_, p| p.started.elapsed() < LOGIN_TTL);
+        guard
+    }
+}
+
+/// JSON error with a status code.
+pub struct ApiError(StatusCode, String);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error": self.1}))).into_response()
+    }
+}
+
+impl From<anyhow::Error> for ApiError {
+    fn from(error: anyhow::Error) -> Self {
+        let message = format!("{error:#}");
+        let lower = message.to_ascii_lowercase();
+        let status = if lower.starts_with("no account") {
+            StatusCode::NOT_FOUND
+        } else if lower.starts_with("invalid")
+            || lower.starts_with("unknown")
+            || lower.contains("is empty")
+            || lower.contains("does not support")
+        {
+            StatusCode::BAD_REQUEST
+        } else {
+            StatusCode::BAD_GATEWAY
+        };
+        Self(status, message)
+    }
+}
+
+fn bad_request(message: impl Into<String>) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, message.into())
+}
+
+type ApiResult<T> = Result<T, ApiError>;
+
+/// Build the router (used by `serve` and by tests).
+pub fn router(state: Arc<ApiState>) -> Router {
+    let api = Router::new()
+        .route("/health", get(health))
+        .route("/source", get(source))
+        .route("/accounts", get(list_accounts))
+        .route("/accounts/active", post(set_active))
+        .route("/accounts/{id}", delete(remove_account))
+        .route("/login/oauth/begin", post(oauth_begin))
+        .route("/login/oauth/finish", post(oauth_finish))
+        .route("/login/oauth/status", get(oauth_status))
+        .route("/login/oauth/callback", get(oauth_callback))
+        .route("/login/session", post(session_login))
+        .route("/login/redlib", post(redlib_login))
+        .route("/login/demo", post(demo_login))
+        .route("/feed", get(feed))
+        .route("/post/{id}", get(get_post))
+        .route("/comments/{id}", get(get_comments))
+        .route("/subreddit/{name}", get(get_subreddit))
+        .route("/search", get(search))
+        .route("/media", get(media))
+        .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "no such API route".into()) });
+    Router::new()
+        .nest("/api", api)
+        .merge(assets::routes())
+        .layer(middleware::from_fn_with_state(state.clone(), auth))
+        .with_state(state)
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
+fn request_token(headers: &HeaderMap, query: Option<&str>) -> Option<String> {
+    if let Some(value) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            v.strip_prefix("Bearer ")
+                .or_else(|| v.strip_prefix("bearer "))
+        })
+    {
+        return Some(value.trim().to_string());
+    }
+    // `<img src>` cannot send headers, so the media proxy also accepts ?token=.
+    query.and_then(|q| {
+        url::form_urlencoded::parse(q.as_bytes())
+            .find(|(k, _)| k == "token")
+            .map(|(_, v)| v.into_owned())
+    })
+}
+
+async fn auth(State(state): State<Arc<ApiState>>, request: Request, next: Next) -> Response {
+    let Some(expected) = &state.token else {
+        return next.run(request).await;
+    };
+    let path = request.uri().path();
+    let open =
+        !path.starts_with("/api/") || path == "/api/health" || path == "/api/login/oauth/callback";
+    if open {
+        return next.run(request).await;
+    }
+    match request_token(request.headers(), request.uri().query()) {
+        Some(token) if constant_time_eq(&token, expected) => next.run(request).await,
+        _ => ApiError(
+            StatusCode::UNAUTHORIZED,
+            "missing or wrong bearer token (open the URL printed by `reddttytui serve`)".into(),
+        )
+        .into_response(),
+    }
+}
+
+async fn health(State(state): State<Arc<ApiState>>) -> Json<Value> {
+    Json(json!({
+        "ok": true,
+        "name": "reddttytui",
+        "version": env!("CARGO_PKG_VERSION"),
+        "auth": state.token.is_some(),
+    }))
+}
+
+async fn source(State(state): State<Arc<ApiState>>) -> Json<Value> {
+    Json(json!(state.service.info()))
+}
+
+async fn list_accounts(State(state): State<Arc<ApiState>>) -> Json<Value> {
+    Json(json!({"accounts": state.service.accounts(), "source": state.service.info()}))
+}
+
+#[derive(Deserialize)]
+struct IdBody {
+    id: String,
+}
+
+async fn set_active(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<IdBody>,
+) -> ApiResult<Json<Value>> {
+    let active = state.service.switch(&body.id)?;
+    Ok(Json(
+        json!({"active": active, "source": state.service.info()}),
+    ))
+}
+
+async fn remove_account(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    state.service.remove(&id)?;
+    Ok(Json(
+        json!({"removed": id, "accounts": state.service.accounts()}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct BeginBody {
+    client_id: String,
+    #[serde(default)]
+    client_secret: Option<String>,
+    #[serde(default)]
+    redirect_uri: Option<String>,
+}
+
+async fn oauth_begin(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<BeginBody>,
+) -> ApiResult<Json<Value>> {
+    if body.client_id.trim().is_empty() {
+        return Err(bad_request("client_id is required"));
+    }
+    let redirect = body
+        .redirect_uri
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .unwrap_or(&state.callback_url)
+        .to_string();
+    let flow = login::oauth_begin(
+        &body.client_id,
+        body.client_secret.as_deref(),
+        Some(&redirect),
+    );
+    let ours = redirect == state.callback_url;
+    // A redirect to another loopback port (the CLI default 65010) gets a
+    // background listener so the browser flow still completes on its own.
+    let mode = if ours {
+        "callback"
+    } else if url::Url::parse(&redirect)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| matches!(h, "127.0.0.1" | "localhost" | "[::1]"))
+        })
+        .unwrap_or(false)
+    {
+        let st = state.clone();
+        let listener_flow = flow.clone();
+        tokio::spawn(async move {
+            let result = login::oauth_wait_localhost(&listener_flow, LOGIN_TTL).await;
+            if let Ok(code) = result {
+                let _ = complete_login(&st, &listener_flow.state, &code).await;
+            }
+        });
+        "listener"
+    } else {
+        "paste"
+    };
+    let reply = json!({
+        "authorize_url": flow.authorize_url,
+        "state": flow.state,
+        "redirect_uri": flow.redirect_uri,
+        "mode": mode,
+    });
+    state.logins().insert(
+        flow.state.clone(),
+        PendingLogin {
+            login: flow,
+            status: LoginStatus::Pending,
+            started: std::time::Instant::now(),
+        },
+    );
+    Ok(Json(reply))
+}
+
+/// Finish a pending login; records the outcome for status polling.
+async fn complete_login(
+    state: &Arc<ApiState>,
+    flow_state: &str,
+    code: &str,
+) -> Result<AccountSummary, String> {
+    let flow = {
+        let logins = state.logins();
+        match logins.get(flow_state) {
+            Some(p) if matches!(p.status, LoginStatus::Pending) => p.login.clone(),
+            Some(_) => return Err("this login already finished".into()),
+            None => return Err("unknown or expired login; start again".into()),
+        }
+    };
+    let outcome = match login::oauth_finish(&flow, code, state.service.settings()).await {
+        Ok(account) => state.service.add(account).map_err(|e| format!("{e:#}")),
+        Err(error) => Err(format!("{error:#}")),
+    };
+    if let Some(pending) = state.logins().get_mut(flow_state) {
+        pending.status = match &outcome {
+            Ok(summary) => LoginStatus::Done(summary.clone()),
+            Err(error) => LoginStatus::Failed(error.clone()),
+        };
+    }
+    outcome
+}
+
+#[derive(Deserialize)]
+struct FinishBody {
+    state: String,
+    code: String,
+}
+
+async fn oauth_finish(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<FinishBody>,
+) -> ApiResult<Json<Value>> {
+    let account = complete_login(&state, &body.state, &body.code)
+        .await
+        .map_err(bad_request)?;
+    Ok(Json(json!({"active": account})))
+}
+
+#[derive(Deserialize)]
+struct StateQuery {
+    state: String,
+}
+
+async fn oauth_status(
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<StateQuery>,
+) -> ApiResult<Json<Value>> {
+    let logins = state.logins();
+    let pending = logins
+        .get(&q.state)
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "unknown or expired login".into()))?;
+    Ok(Json(match &pending.status {
+        LoginStatus::Pending => json!({"status": "pending"}),
+        LoginStatus::Done(account) => json!({"status": "done", "account": account}),
+        LoginStatus::Failed(error) => json!({"status": "error", "error": error}),
+    }))
+}
+
+#[derive(Deserialize)]
+struct CallbackQuery {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+async fn oauth_callback(
+    State(state): State<Arc<ApiState>>,
+    Query(q): Query<CallbackQuery>,
+) -> Redirect {
+    let fail = |message: &str| {
+        let encoded: String = url::form_urlencoded::byte_serialize(message.as_bytes()).collect();
+        Redirect::to(&format!("/#/accounts?login_error={encoded}"))
+    };
+    if let Some(error) = q.error {
+        return fail(&format!("Reddit returned: {error}"));
+    }
+    let (Some(flow_state), Some(code)) = (q.state, q.code) else {
+        return fail("the redirect had no code");
+    };
+    match complete_login(&state, &flow_state, &code).await {
+        Ok(_) => Redirect::to("/#/accounts?login=ok"),
+        Err(error) => fail(&error),
+    }
+}
+
+#[derive(Deserialize)]
+struct CookieBody {
+    cookie: String,
+}
+
+async fn session_login(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<CookieBody>,
+) -> ApiResult<Json<Value>> {
+    let account = login::session_login(&body.cookie, state.service.settings())
+        .await
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    let active = state.service.add(account)?;
+    Ok(Json(json!({"active": active})))
+}
+
+#[derive(Deserialize)]
+struct RedlibBody {
+    instance: String,
+}
+
+async fn redlib_login(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<RedlibBody>,
+) -> ApiResult<Json<Value>> {
+    let account = Account::redlib(&body.instance).map_err(|e| bad_request(format!("{e:#}")))?;
+    let active = state.service.add(account)?;
+    Ok(Json(json!({"active": active})))
+}
+
+async fn demo_login(State(state): State<Arc<ApiState>>) -> ApiResult<Json<Value>> {
+    let active = state.service.add(Account::demo())?;
+    Ok(Json(json!({"active": active})))
+}
+
+#[derive(Deserialize, Default)]
+struct FeedParams {
+    #[serde(default)]
+    sub: Option<String>,
+    #[serde(default)]
+    sort: Option<String>,
+    #[serde(default)]
+    t: Option<String>,
+    #[serde(default)]
+    after: Option<String>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+async fn feed(
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<FeedParams>,
+) -> ApiResult<Json<Value>> {
+    let page = state
+        .service
+        .feed(FeedQuery {
+            sub: p.sub,
+            sort: p.sort,
+            time: p.t,
+            after: p.after,
+            limit: p.limit,
+        })
+        .await?;
+    Ok(Json(json!(page)))
+}
+
+async fn get_post(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(state.service.post(&id).await?)))
+}
+
+#[derive(Deserialize)]
+struct SortParams {
+    #[serde(default)]
+    sort: Option<String>,
+}
+
+async fn get_comments(
+    State(state): State<Arc<ApiState>>,
+    Path(id): Path<String>,
+    Query(p): Query<SortParams>,
+) -> ApiResult<Json<Value>> {
+    let comments = state.service.comments(&id, p.sort.as_deref()).await?;
+    Ok(Json(json!({"post_id": id, "comments": comments})))
+}
+
+async fn get_subreddit(
+    State(state): State<Arc<ApiState>>,
+    Path(name): Path<String>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(state.service.subreddit(&name).await?)))
+}
+
+#[derive(Deserialize)]
+struct SearchParams {
+    q: String,
+    #[serde(default)]
+    sub: Option<String>,
+    #[serde(default)]
+    sort: Option<String>,
+    #[serde(default)]
+    t: Option<String>,
+    #[serde(default)]
+    after: Option<String>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+async fn search(
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<SearchParams>,
+) -> ApiResult<Json<Value>> {
+    let page = state
+        .service
+        .search(SearchQuery {
+            query: p.q,
+            sub: p.sub,
+            sort: p.sort,
+            time: p.t,
+            after: p.after,
+            limit: p.limit,
+        })
+        .await?;
+    Ok(Json(json!(page)))
+}
+
+/// Hosts the media proxy will fetch from.
+pub fn media_host_allowed(host: &str, extra: &[String]) -> bool {
+    let host = host.to_ascii_lowercase();
+    const SUFFIXES: &[&str] = &[
+        "redd.it",
+        "reddit.com",
+        "redditmedia.com",
+        "redditstatic.com",
+        "imgur.com",
+    ];
+    SUFFIXES
+        .iter()
+        .any(|s| host == *s || host.ends_with(&format!(".{s}")))
+        || extra.iter().any(|e| e.eq_ignore_ascii_case(&host))
+}
+
+#[derive(Deserialize)]
+struct MediaParams {
+    url: String,
+}
+
+async fn media(
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<MediaParams>,
+) -> ApiResult<Response> {
+    if let Some(bytes) = crate::providers::demo::demo_image(&p.url) {
+        return Ok(image_response("image/png", bytes.to_vec()));
+    }
+    let extra = state.service.redlib_hosts();
+    let mut target = url::Url::parse(&p.url).map_err(|_| bad_request("invalid media URL"))?;
+    for _ in 0..4 {
+        let host = target.host_str().unwrap_or_default().to_string();
+        let scheme_ok = target.scheme() == "https"
+            || (target.scheme() == "http" && extra.iter().any(|e| e.eq_ignore_ascii_case(&host)));
+        if !scheme_ok || !media_host_allowed(&host, &extra) {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                format!("media host `{host}` is not allowed"),
+            ));
+        }
+        let response = state
+            .http
+            .get(target.clone())
+            .header(header::ACCEPT, "image/avif,image/webp,image/*;q=0.9")
+            .send()
+            .await
+            .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, format!("media fetch failed: {e}")))?;
+        if response.status().is_redirection() {
+            let location = response
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| {
+                    ApiError(StatusCode::BAD_GATEWAY, "redirect without location".into())
+                })?;
+            target = target
+                .join(location)
+                .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "bad redirect".into()))?;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(ApiError(
+                StatusCode::BAD_GATEWAY,
+                format!("media host returned HTTP {}", response.status()),
+            ));
+        }
+        let content_type = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        // Images only; SVG is refused because it can carry script.
+        if !content_type.starts_with("image/") || content_type.contains("svg") {
+            return Err(ApiError(
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                format!("not an image (`{content_type}`)"),
+            ));
+        }
+        let mut response = response;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e.to_string()))?
+        {
+            if bytes.len() + chunk.len() > MAX_MEDIA_BYTES {
+                return Err(ApiError(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "image too large".into(),
+                ));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        return Ok(image_response(&content_type, bytes));
+    }
+    Err(ApiError(
+        StatusCode::BAD_GATEWAY,
+        "too many redirects".into(),
+    ))
+}
+
+fn image_response(content_type: &str, bytes: Vec<u8>) -> Response {
+    let mut response = bytes.into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(content_type) {
+        headers.insert(header::CONTENT_TYPE, value);
+    }
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=86400, immutable"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'"),
+    );
+    response
+}
+
+fn is_loopback(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .trim_matches(|c| c == '[' || c == ']')
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Token for non-loopback binds: env, saved file, or a new one saved 0600.
+fn api_token() -> Result<(String, &'static str)> {
+    if let Ok(token) = std::env::var("REDDTTYTUI_API_TOKEN")
+        && !token.trim().is_empty()
+    {
+        return Ok((token.trim().to_string(), "REDDTTYTUI_API_TOKEN"));
+    }
+    let path = crate::config::Settings::config_dir().join("api-token");
+    if let Ok(token) = std::fs::read_to_string(&path)
+        && !token.trim().is_empty()
+    {
+        return Ok((token.trim().to_string(), "saved"));
+    }
+    let token = login::random_token(24);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    use std::io::Write;
+    options
+        .open(&path)
+        .and_then(|mut f| f.write_all(token.as_bytes()))
+        .with_context(|| format!("could not save {}", path.display()))?;
+    Ok((token, "new"))
+}
+
+pub async fn serve(service: Arc<Service>, host: &str, port: u16) -> Result<()> {
+    let loopback = is_loopback(host);
+    let token = if loopback {
+        None
+    } else {
+        let (token, origin) = api_token()?;
+        match origin {
+            "new" => eprintln!(
+                "Non-loopback bind: API token generated and saved in the config directory (shown once):\n  {token}"
+            ),
+            "saved" => eprintln!(
+                "Non-loopback bind: using the saved API token (config directory, api-token)."
+            ),
+            _ => eprintln!("Non-loopback bind: using REDDTTYTUI_API_TOKEN."),
+        }
+        Some(token)
+    };
+    let bind_host = if host.eq_ignore_ascii_case("localhost") {
+        "127.0.0.1"
+    } else {
+        host.trim_matches(|c| c == '[' || c == ']')
+    };
+    let ip: IpAddr = bind_host
+        .parse()
+        .with_context(|| format!("invalid --host `{host}` (use an IP address)"))?;
+    let listener = tokio::net::TcpListener::bind(SocketAddr::new(ip, port))
+        .await
+        .with_context(|| format!("could not listen on {host}:{port}"))?;
+    let addr = listener.local_addr()?;
+    let url_host = match addr.ip() {
+        IpAddr::V6(v6) => format!("[{v6}]"),
+        IpAddr::V4(v4) if v4.is_unspecified() => "127.0.0.1".into(),
+        IpAddr::V4(v4) => v4.to_string(),
+    };
+    let base = format!("http://{url_host}:{}", addr.port());
+    let callback = format!("{base}/api/login/oauth/callback");
+    let info = service.info();
+    eprintln!(
+        "ReddTTYtui {} · {}",
+        env!("CARGO_PKG_VERSION"),
+        info.account.display
+    );
+    match &token {
+        Some(t) => eprintln!("Open {base}/#token={t}"),
+        None => eprintln!("Open {base}/"),
+    }
+    eprintln!("API: {base}/api/health · OAuth redirect URI for this server: {callback}");
+    let state = ApiState::new(service, token, callback);
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
+        .context("server stopped")
+}
+
+#[cfg(test)]
+mod tests;

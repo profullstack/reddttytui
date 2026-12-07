@@ -18,7 +18,6 @@ use reddttytui::config::{ImageProtocolSetting, ProviderKind, Settings, ThemeMode
 use reddttytui::event::AppEvent;
 use reddttytui::media::ImageManager;
 use reddttytui::models::{FeedSort, FeedSpec};
-use reddttytui::providers;
 use reddttytui::utils::text::normalize_subreddit;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing_subscriber::EnvFilter;
@@ -37,6 +36,9 @@ async fn main() {
 async fn run() -> Result<()> {
     let cli = Cli::parse();
     init_logging();
+    if let Some(result) = reddttytui::commands::dispatch(&cli).await {
+        return result;
+    }
 
     let (config_path, mut warnings) = if let Some(path) = cli.config.clone() {
         (path, Vec::new())
@@ -196,7 +198,7 @@ async fn run() -> Result<()> {
         provider = settings.provider.kind.label(),
         "starting reddttytui"
     );
-    let setup = providers::build_provider(&settings, cli.demo);
+    let setup = reddttytui::accounts::startup_provider(&cli, &settings)?;
     let mut notices = warnings;
     notices.extend(setup.notices);
 
@@ -517,8 +519,8 @@ fn init_logging() {
         Some(file) => BoxMakeWriter::new(Mutex::new(file)),
         None => BoxMakeWriter::new(std::io::stderr),
     };
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("reddttytui=info,warn"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("reddttytui=info,warn"));
     let _ = tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)

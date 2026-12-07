@@ -224,20 +224,28 @@ impl ContentProvider for OldRedditProvider {
         if let Some(post) = self.state.cached_post(post_id) {
             return Ok(post);
         }
-        let Some(url) = self.state.post_url(post_id) else {
-            return Err(ProviderError::NotFound(format!(
-                "post {post_id} is not in the current HTML feed"
-            )));
+        let url = match self.state.post_url(post_id) {
+            Some(url) => Url::parse(&url)
+                .map_err(|e| ProviderError::Parse(format!("invalid post URL: {e}")))?,
+            // Not seen in a feed yet (CLI, MCP and API callers open posts by
+            // id): use the source's canonical short comments route.
+            None => {
+                let id = post_id.trim().trim_start_matches("t3_");
+                if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+                    return Err(ProviderError::InvalidInput(format!(
+                        "invalid post id `{post_id}`"
+                    )));
+                }
+                self.client.base().join(&format!("/comments/{id}/"))?
+            }
         };
-        let url =
-            Url::parse(&url).map_err(|e| ProviderError::Parse(format!("invalid post URL: {e}")))?;
         let page = self.client.fetch(&url).await?;
         let doc = Html::parse_document(&page.body);
         let now = Utc::now().timestamp();
         let posts = self.parse_feed(&doc, &page.url, now)?;
         let post = posts
             .into_iter()
-            .find(|post| post.id == post_id)
+            .find(|post| post.id == post_id || post.id == post_id.trim_start_matches("t3_"))
             .ok_or_else(|| {
                 ProviderError::NotFound(format!("post {post_id} was not on the HTML page"))
             })?;

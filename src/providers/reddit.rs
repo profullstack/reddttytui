@@ -98,12 +98,25 @@ pub struct RedditProvider {
 
 impl RedditProvider {
     pub fn new(config: RedditConfig) -> Result<Self, ProviderError> {
-        if config.client_id.trim().is_empty() || config.client_secret.trim().is_empty() {
+        // Installed apps have no secret; they can only use a refresh token
+        // obtained through the authorization-code flow.
+        let installed_app = config.client_secret.trim().is_empty()
+            && config
+                .refresh_token
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty());
+        if config.client_id.trim().is_empty()
+            || (config.client_secret.trim().is_empty() && !installed_app)
+        {
             return Err(ProviderError::AuthRequired(
                 "Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, or add them to the config file.".into(),
             ));
         }
-        if !config.user_agent.to_ascii_lowercase().contains("reddttytui") {
+        if !config
+            .user_agent
+            .to_ascii_lowercase()
+            .contains("reddttytui")
+        {
             return Err(ProviderError::InvalidInput(
                 "user_agent must identify ReddTTYtui (Reddit requires a descriptive, unique User-Agent).".into(),
             ));

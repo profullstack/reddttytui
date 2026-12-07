@@ -89,6 +89,101 @@ allow_network = true    # HTML sources are off by default
 Bookmarks, read state and filters are kept in `library.toml` next to the config.
 For OAuth and source details see [`docs/API_ACCESS.md`](docs/API_ACCESS.md).
 
+## Accounts & login
+
+Save several sources and switch between them. Accounts live in
+`~/.config/reddttytui/accounts.toml` (mode 0600; it holds refresh tokens and
+cookies). Listings always mask secrets.
+
+```bash
+# Old Reddit with your own browser session: copy the `reddit_session` cookie from a
+# logged-in old.reddit.com tab. Piping it keeps it out of your shell history.
+pbpaste | reddttytui login session          # or: reddttytui login session --cookie '…'
+
+# Reddit OAuth, only for an app Reddit already approved (new registrations closed 31 Oct 2026).
+# Installed apps omit --secret. Default redirect: http://127.0.0.1:65010/reddit_callback
+reddttytui login oauth --client-id XXXX [--secret YYYY] [--redirect-uri URI]
+#   Waits for the redirect on localhost; over SSH, paste the redirected URL (or code) instead.
+
+reddttytui login redlib https://redlib.example    # a Redlib instance you chose
+reddttytui login demo                             # offline demo data
+
+reddttytui accounts                 # list (* = active)
+reddttytui accounts use session-alice
+reddttytui accounts remove demo
+reddttytui accounts whoami
+reddttytui --account oauth-alice    # one session on another account
+```
+
+A session account sends its cookie on every Old Reddit request, so the home feed
+is your subscribed front page. Logging in counts as consent to network access for
+that source. With no saved account, `config.toml` and the `REDDTTY_REDDIT_*`
+environment variables work as before (shown as the implicit `config` account).
+See [`docs/API_ACCESS.md`](docs/API_ACCESS.md) for what each route means under
+Reddit's terms.
+
+## CLI
+
+One binary; with no subcommand the TUI starts. Every read command takes `--json`.
+
+```bash
+reddttytui feed                      # active account's home feed
+reddttytui feed r/rust --sort top --time week --limit 10
+reddttytui feed popular --after '<cursor from the previous page>'
+reddttytui post 1abcde               # id, t3_id or a permalink
+reddttytui comments 1abcde --sort new
+reddttytui search "async traits" --in rust
+reddttytui --demo feed --json | jq '.posts[].title'
+```
+
+## MCP
+
+`reddttytui mcp` is a stdio Model Context Protocol server (protocol 2025-06-18)
+with read-only tools: `list_accounts`, `switch_account`, `get_feed`, `get_post`,
+`get_comments`, `get_subreddit`, `search`.
+
+```json
+{ "mcpServers": { "reddttytui": { "command": "reddttytui", "args": ["mcp"] } } }
+```
+
+## API and web app (PWA)
+
+```bash
+reddttytui serve                     # http://127.0.0.1:8787/
+reddttytui serve --host 0.0.0.0 --port 9000
+```
+
+`serve` hosts a JSON API under `/api` and an installable web app at `/` (feeds
+with infinite scroll, posts with collapsible comments, account switcher with
+add-account forms, dark/light themes). The app is embedded in the binary and
+works at any port. On loopback there is no auth. Any other bind needs a bearer
+token: `REDDTTYTUI_API_TOKEN`, or one generated on first use, saved as
+`~/.config/reddttytui/api-token` and printed once together with an
+`/#token=…` link that signs the browser in.
+
+| Method | Route | Notes |
+|---|---|---|
+| GET | `/api/health` | `{ok, name, version, auth}`; open, for wrappers to poll |
+| GET | `/api/source` | active provider, account and notices |
+| GET | `/api/accounts` | masked list |
+| POST | `/api/accounts/active` | `{id}` (`config` = config.toml) |
+| DELETE | `/api/accounts/{id}` | |
+| POST | `/api/login/oauth/begin` | `{client_id, client_secret?, redirect_uri?}` gives `{authorize_url, state, mode}` |
+| GET | `/api/login/oauth/callback` | Reddit redirects here; completes the login, then sends you to `/` |
+| POST | `/api/login/oauth/finish` | `{state, code}` with a pasted redirect URL or code |
+| GET | `/api/login/oauth/status?state=` | `pending`, `done` or `error` |
+| POST | `/api/login/session` | `{cookie}` |
+| POST | `/api/login/redlib`, `/api/login/demo` | `{instance}` / no body |
+| GET | `/api/feed?sub=&sort=&t=&after=&limit=` | `sub`: `home`, `popular` or a subreddit |
+| GET | `/api/post/{id}`, `/api/comments/{id}?sort=` | |
+| GET | `/api/subreddit/{name}` | |
+| GET | `/api/search?q=&sub=&sort=&t=&after=&limit=` | |
+| GET | `/api/media?url=` | image proxy for reddit/redd.it/imgur and your Redlib hosts |
+
+For the server's own callback, register `http://127.0.0.1:8787/api/login/oauth/callback`
+on your app, or give the app's existing loopback redirect URI and the server
+listens on that port in the background.
+
 ## License
 
 MIT

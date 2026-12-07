@@ -543,7 +543,8 @@ async fn mouse_wheel_scrolls_feed() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddttytui::app::hit::HitTarget::Pane(reddttytui::app::hit::Pane::FeedList)
+            area.target
+                == reddttytui::app::hit::HitTarget::Pane(reddttytui::app::hit::Pane::FeedList)
         })
         .map(|area| area.rect)
         .expect("feed pane hitbox");
@@ -568,7 +569,8 @@ async fn mouse_sidebar_click_navigates() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddttytui::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
+            area.target
+                == reddttytui::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
         })
         .map(|area| area.rect)
         .expect("r/rust sidebar entry");
@@ -1309,7 +1311,10 @@ async fn filters_screen_lists_local_rules() {
         crossterm::event::KeyCode::Enter,
         crossterm::event::KeyModifiers::NONE,
     ));
-    assert!(matches!(app.modal, Some(reddttytui::app::Modal::Filters(_))));
+    assert!(matches!(
+        app.modal,
+        Some(reddttytui::app::Modal::Filters(_))
+    ));
     let terminal = draw(&mut app, 110, 34);
     let text = screen(&terminal);
     assert!(text.contains("Local filters"), "{text}");

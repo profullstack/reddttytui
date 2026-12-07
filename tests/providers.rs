@@ -633,7 +633,12 @@ async fn oauth_request_uses_documented_form_headers_and_bearer_token() {
         token.header("authorization"),
         Some("Basic Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ=")
     );
-    assert!(token.header("user-agent").unwrap_or("").contains("reddttytui"));
+    assert!(
+        token
+            .header("user-agent")
+            .unwrap_or("")
+            .contains("reddttytui")
+    );
     assert!(token.body.contains("grant_type=client_credentials"));
     assert!(token.body.contains("scope=read"));
 

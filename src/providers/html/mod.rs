@@ -1,7 +1,8 @@
 //! HTML-based read-only providers.
 //!
 //! These providers parse the public HTML of Old Reddit or a user-selected
-//! Redlib instance. They are **not** Reddit's Data API, do not authenticate,
+//! Redlib instance. They are **not** Reddit's Data API and do not log in (an Old
+//! Reddit session account only replays the user's own cookie; see accounts),
 //! and do not attempt to bypass login walls, CAPTCHAs or rate limits.
 //!
 //! Network access is disabled unless `provider.html.allow_network = true` is

@@ -102,7 +102,7 @@ fn failing(
     }
 }
 
-fn demo_provider(notices: Vec<String>) -> ProviderSetup {
+pub(crate) fn demo_provider(notices: Vec<String>) -> ProviderSetup {
     let cache_dir = Settings::cache_dir();
     ProviderSetup {
         provider: Arc::new(DemoProvider::new(&cache_dir)),
@@ -117,13 +117,22 @@ fn reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
             "Reddit OAuth",
             "REDDIT",
             ProviderError::AuthRequired(
-                "No Reddit OAuth credentials are configured. Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, or choose another provider."
+                "No Reddit OAuth credentials are configured. Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, run `reddttytui login oauth`, or choose another provider."
                     .into(),
             ),
             notices,
             false,
         );
     };
+    reddit_provider_from(creds, notices)
+}
+
+/// Build the OAuth provider from explicit credentials (config file or a saved
+/// account). An empty secret is allowed for installed apps with a refresh token.
+pub(crate) fn reddit_provider_from(
+    creds: crate::config::settings::RedditCredentials,
+    notices: Vec<String>,
+) -> ProviderSetup {
     let config = RedditConfig {
         client_id: creds.client_id,
         client_secret: creds.client_secret,
@@ -151,17 +160,33 @@ fn reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
     }
 }
 
-fn html_client_config(settings: &Settings, base_url: &str) -> HtmlClientConfig {
+fn html_client_config(
+    settings: &Settings,
+    base_url: &str,
+    cookie: Option<String>,
+) -> HtmlClientConfig {
     HtmlClientConfig {
         base_url: base_url.to_string(),
         user_agent: settings.reddit.user_agent.clone(),
         allow_network: settings.provider.html.allow_network,
         timeout: html::HTML_TIMEOUT,
+        cookie,
     }
 }
 
 fn old_reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
-    if !settings.provider.html.allow_network {
+    old_reddit_provider_with(settings, None, notices)
+}
+
+/// Old Reddit HTML provider, optionally signed in with a session cookie. A
+/// session account implies network consent (the user logged in on purpose).
+pub(crate) fn old_reddit_provider_with(
+    settings: &Settings,
+    cookie: Option<String>,
+    notices: Vec<String>,
+) -> ProviderSetup {
+    let allow = settings.provider.html.allow_network || cookie.is_some();
+    if !allow {
         return failing(
             "Old Reddit HTML",
             "OLD REDDIT",
@@ -173,7 +198,8 @@ fn old_reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSet
             true,
         );
     }
-    let config = html_client_config(settings, "https://old.reddit.com");
+    let mut config = html_client_config(settings, "https://old.reddit.com", cookie);
+    config.allow_network = true;
     match OldRedditProvider::new(config) {
         Ok(provider) => ProviderSetup {
             provider: Arc::new(provider),
@@ -184,7 +210,7 @@ fn old_reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSet
     }
 }
 
-fn redlib_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
+pub(crate) fn redlib_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
     let instance = settings.provider.html.redlib_instance.trim();
     if instance.is_empty() {
         return failing(
@@ -210,7 +236,7 @@ fn redlib_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
             true,
         );
     }
-    let config = html_client_config(settings, instance);
+    let config = html_client_config(settings, instance, None);
     match RedlibProvider::new(config) {
         Ok(provider) => ProviderSetup {
             provider: Arc::new(provider),
