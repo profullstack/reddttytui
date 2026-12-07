@@ -219,6 +219,7 @@ function parseRoute() {
   if (parts[0] === "search") return { name: "search", q };
   if (parts[0] === "post" && parts[1]) return { name: "post", id: decodeURIComponent(parts[1]), q };
   if (parts[0] === "accounts") return { name: "accounts", q };
+  if (parts[0] === "pair" && !parts[1]) return { name: "pair", q };
   if (parts[0] === "settings") return { name: "settings", q };
   return { name: "feed", feed: "home", q };
 }
@@ -246,6 +247,7 @@ async function route() {
     else if (r.name === "search") await renderSearch(r, gen);
     else if (r.name === "post") await renderPost(r, gen);
     else if (r.name === "accounts") await renderAccounts(r);
+    else if (r.name === "pair") await renderPair(r, gen);
     else if (r.name === "settings") await renderSettings();
   } catch (e) {
     if (gen === generation) view.innerHTML = `<div class="error">${esc(e.message)}<br><button class="btn" data-retry type="button">${icon("refresh")} Retry</button></div>`;
@@ -626,6 +628,68 @@ async function openPairLink(payload) {
   } catch (e) { toast(e.message, true); }
 }
 
+// ---- device pairing: enter the code `reddttytui pair` shows ----------------------
+async function renderPair(r, gen) {
+  sortsBar.innerHTML = "";
+  const code0 = RTPair.normalizeCode(r.q.get("code")) || "";
+  view.innerHTML = `<div class="panel pair">
+    <h2>${icon("link")} Use your account here</h2>
+    <p>In your terminal, run <code class="inline">reddttytui pair</code> and enter the code it shows.</p>
+    <form id="pair-form" class="pair-form" autocomplete="off">
+      <input id="pair-code" class="pair-code" inputmode="text" autocapitalize="characters" spellcheck="false"
+        maxlength="9" placeholder="XXXX-XXXX" aria-label="Pairing code" value="${esc(code0)}">
+      <button class="btn primary" type="submit">${icon("check")} Pair</button>
+    </form>
+    <div id="pair-status" class="pair-status" aria-live="polite"></div>
+    <p class="hint">Your account is encrypted in your terminal for this browser only. The server relays ciphertext it cannot read, and forgets it after delivery. The account is then kept in this browser (remove it from the account menu).</p>
+  </div>`;
+  const input = $("#pair-code");
+  const status = $("#pair-status");
+  input.addEventListener("input", () => {
+    const raw = input.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8);
+    input.value = raw.length > 4 ? raw.slice(0, 4) + "-" + raw.slice(4) : raw;
+  });
+  if (!code0) input.focus();
+  const fail = (msg) => { status.innerHTML = `<p class="error-text">${icon("close")} ${esc(msg)}</p>`; input.disabled = false; };
+  $("#pair-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = RTPair.normalizeCode(input.value);
+    if (!code) return fail("Codes look like WDJB-MJHT (letters only).");
+    if (!PUBLIC) return fail("Pairing is for the public web app; this server has its own accounts.");
+    if (!secureOrigin()) return fail("Pairing needs HTTPS.");
+    input.disabled = true;
+    status.innerHTML = `<p>${icon("refresh")} Connecting…</p>`;
+    let keys, claim;
+    try {
+      keys = await RTPair.deviceKeys();
+      claim = await api("pair/claim", { method: "POST", body: { user_code: code, browser_key: keys.publicKey } });
+    } catch (err) { return fail(err.message); }
+    status.innerHTML = `<p>Your terminal should now show</p><p class="fingerprint">${esc(claim.fingerprint)}</p>
+      <p>If it matches, confirm there. ${icon("refresh")} Waiting…</p>`;
+    const deadline = Date.now() + (claim.expires_in || 600) * 1000;
+    while (Date.now() < deadline && gen === generation) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      let poll;
+      try { poll = await api("pair/browser-poll", { method: "POST", body: { claim_token: claim.claim_token } }); }
+      catch { continue; }
+      if (poll.status === "done") {
+        try {
+          const account = await RTPair.deviceOpen(keys.pair, code, poll);
+          paired.add(account);
+          accountChanged();
+          toast(`Paired ${RTPair.label(account)}. Stored on this device only.`);
+          location.hash = "#/";
+        } catch (err) { fail(err.message); }
+        return;
+      }
+      if (poll.status === "denied") return fail("Cancelled in the terminal. Nothing was sent.");
+      if (poll.status === "expired") return fail("The code expired. Run reddttytui pair again.");
+    }
+    if (gen === generation) fail("The code expired. Run reddttytui pair again.");
+  });
+  if (code0) $("#pair-form").requestSubmit();
+}
+
 function showPublicNotice() {
   const notice = $("#notice");
   if (!notice || !PUBLIC) return;
@@ -640,11 +704,9 @@ function renderGetApp() {
   view.innerHTML = `<div class="panel"><h2>${icon("users")} Accounts on this device</h2>${pairedRows()}
     <p class="hint">Paired accounts live in this browser only (localStorage). Each request sends the active one to this server over HTTPS for that request alone; the server does not store or log it.</p></div>
     <div class="panel"><h2>${icon("link")} Use your account here</h2>
-    <p>Sign in on your own machine first (CLI, TUI or desktop app), then run:</p>
-    <pre class="code">reddttytui pair                  # the active account
-reddttytui pair --account &lt;id&gt;   # or a specific one (reddttytui accounts list)</pre>
-    <p>Open the link it prints in this browser, or scan its QR code with your phone.</p>
-    <p class="hint">The link is a credential: anyone who has it can read Reddit as you until you log out of Reddit on all devices (or revoke the app at reddit.com/prefs/apps). Old Reddit session and Reddit OAuth accounts can be paired.</p></div>
+    <p>Sign in on your own machine (CLI, TUI or desktop app), run <code class="inline">reddttytui pair</code>, and enter the code it shows.</p>
+    <div class="row"><a class="btn primary" href="#/pair">${icon("check")} Enter a pairing code</a></div>
+    <p class="hint">Old Reddit session and Reddit OAuth accounts can be paired. Log out of Reddit to revoke a pairing everywhere.</p></div>
     <div class="panel"><h2>${icon("terminal")} Your own front page</h2>
     <p>This is the shared public instance: read-only, reading the open <a href="https://arctic-shift.photon-reddit.com" rel="noopener">Arctic Shift</a> archive of public Reddit posts. Nothing you do here is stored on the server. There is no sign-in form here on purpose: to read as yourself, pair an account from your own install (above).</p>
     <p>To read your own subscriptions, run ReddTTYtui on your machine. Your accounts stay there.</p>

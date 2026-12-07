@@ -62,5 +62,53 @@
     return who + " · " + (account.kind === "oauth" ? "Reddit OAuth" : "Old Reddit");
   }
 
-  root.RTPair = { AAD, HEADER, open, header, id, label, fromB64u, toB64u };
+  // ---- device pairing (reddttytui pair -> code) ---------------------------
+  // ECDH P-256, then HKDF-SHA256 (salt CONTEXT, info CONTEXT ":" code), then
+  // AES-256-GCM with CONTEXT as associated data. Mirrors src/device_pair.rs.
+  const CONTEXT = "reddttytui-pair-v2";
+  const enc = (s) => new TextEncoder().encode(s);
+
+  async function deviceKeys() {
+    if (!root.crypto || !root.crypto.subtle) throw new Error("Pairing needs HTTPS and a current browser.");
+    const pair = await root.crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+    const raw = new Uint8Array(await root.crypto.subtle.exportKey("raw", pair.publicKey));
+    return { pair, publicKey: toB64u(raw) };
+  }
+
+  async function deviceOpen(pair, userCode, sealed) {
+    const subtle = root.crypto.subtle;
+    let account;
+    try {
+      const cli = await subtle.importKey("raw", fromB64u(sealed.cli_key), { name: "ECDH", namedCurve: "P-256" }, false, []);
+      const bits = await subtle.deriveBits({ name: "ECDH", public: cli }, pair.privateKey, 256);
+      const hk = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+      const key = await subtle.deriveKey(
+        { name: "HKDF", hash: "SHA-256", salt: enc(CONTEXT), info: enc(CONTEXT + ":" + userCode) },
+        hk,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["decrypt"],
+      );
+      const plain = await subtle.decrypt(
+        { name: "AES-GCM", iv: fromB64u(sealed.nonce), additionalData: enc(CONTEXT) },
+        key,
+        fromB64u(sealed.ciphertext),
+      );
+      account = JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      throw new Error("The account could not be decrypted. Run `reddttytui pair` again.");
+    }
+    if (!account || account.v !== 1 || !KINDS.includes(account.kind)) {
+      throw new Error("The terminal sent an account kind the web app cannot use.");
+    }
+    return account;
+  }
+
+  // XXXX-XXXX from whatever was typed or pasted.
+  function normalizeCode(raw) {
+    const s = String(raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return /^[BCDFGHJKLMNPQRSTVWXZ]{8}$/.test(s) ? s.slice(0, 4) + "-" + s.slice(4) : null;
+  }
+
+  root.RTPair = { AAD, HEADER, open, header, id, label, fromB64u, toB64u, CONTEXT, deviceKeys, deviceOpen, normalizeCode };
 })(typeof globalThis !== "undefined" ? globalThis : self);

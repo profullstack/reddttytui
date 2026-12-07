@@ -158,10 +158,26 @@ fn cached_icon(size: u32) -> &'static [u8] {
     }
 }
 
+/// `/pair?code=XXXX-XXXX` -> the app's pairing screen with the code filled
+/// in. Only a well-formed code survives the trip.
+async fn pair_redirect(axum::extract::RawQuery(query): axum::extract::RawQuery) -> Response {
+    let code = query
+        .as_deref()
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("code=")))
+        .and_then(crate::device_pair::normalize_user_code);
+    let target = match code {
+        Some(code) => format!("/#/pair?code={code}"),
+        None => "/#/pair".to_string(),
+    };
+    axum::response::Redirect::to(&target).into_response()
+}
+
 pub fn routes() -> Router<Arc<ApiState>> {
     Router::new()
         .route("/", get(index))
         .route("/index.html", get(index))
+        // The short link `reddttytui pair` prints: reddttytui.pwa.pit.world/pair
+        .route("/pair", get(pair_redirect))
         .route(
             "/app.js",
             get(|| async { asset("text/javascript; charset=utf-8", APP_JS, "no-cache") }),

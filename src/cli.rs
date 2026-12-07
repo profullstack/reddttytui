@@ -221,19 +221,25 @@ pub enum Command {
         #[arg(long, value_name = "FILE")]
         footer: Option<std::path::PathBuf>,
     },
-    /// Print a link (and QR code) that opens this account in the web app.
+    /// Use this account in a browser: shows a short code to enter at
+    /// <web app>/pair, then sends the account end to end encrypted.
     ///
-    /// Pairs the active account, or the one given with --account. The link
-    /// is a credential: anyone who has it can act as the account until the
-    /// session is revoked on Reddit.
+    /// Pairs the active account, or the one given with --account. Works like
+    /// a device login: open the page, type the code, confirm here.
     Pair {
         /// Web app base URL [default: REDDTTYTUI_WEB_URL, then config
         /// `web.url`, then https://reddttytui.pwa.pit.world].
         #[arg(long, value_name = "URL")]
         web: Option<String>,
-        /// Print only the link, without the QR code.
+        /// Do not print the QR code.
         #[arg(long)]
         no_qr: bool,
+        /// Send to the first browser that enters the code, without asking.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Old offline mode: print a long self-contained link instead.
+        #[arg(long)]
+        link: bool,
     },
 }
 
@@ -425,7 +431,8 @@ mod tests {
             cli.command,
             Some(Command::Pair {
                 web: None,
-                no_qr: true
+                no_qr: true,
+                ..
             })
         ));
         let cli =

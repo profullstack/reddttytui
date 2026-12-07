@@ -60,6 +60,8 @@ pub struct ApiState {
     callback_url: String,
     logins: Mutex<HashMap<String, PendingLogin>>,
     http: reqwest::Client,
+    /// Device pairing sessions (ciphertext only, in memory, ten minutes).
+    pairing: crate::device_pair::Relay,
 }
 
 impl ApiState {
@@ -78,6 +80,7 @@ impl ApiState {
             callback_url,
             logins: Mutex::new(HashMap::new()),
             http,
+            pairing: crate::device_pair::Relay::default(),
         })
     }
 
@@ -152,6 +155,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/comments/{id}", get(get_comments))
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/subscriptions", get(subscriptions))
+        .merge(pair_routes())
         .route("/search", get(search))
         .route("/media", get(media))
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "no such API route".into()) });
@@ -160,6 +164,111 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .merge(assets::routes())
         .layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state)
+}
+
+// ---- device pairing -----------------------------------------------------------
+
+fn pair_routes() -> Router<Arc<ApiState>> {
+    Router::new()
+        .route("/pair/start", post(pair_start))
+        .route("/pair/claim", post(pair_claim))
+        .route("/pair/cli-poll", post(pair_cli_poll))
+        .route("/pair/complete", post(pair_complete))
+        .route("/pair/deny", post(pair_deny))
+        .route("/pair/browser-poll", post(pair_browser_poll))
+}
+
+/// Pairing answers must never be cached by anything.
+fn no_store(value: Value) -> Response {
+    let mut response = Json(value).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[derive(Deserialize)]
+struct DeviceCode {
+    device_code: String,
+}
+
+#[derive(Deserialize)]
+struct ClaimBody {
+    user_code: String,
+    browser_key: String,
+}
+
+#[derive(Deserialize)]
+struct ClaimToken {
+    claim_token: String,
+}
+
+#[derive(Deserialize)]
+struct CompleteBody {
+    device_code: String,
+    #[serde(flatten)]
+    sealed: crate::device_pair::Sealed,
+}
+
+async fn pair_start(State(state): State<Arc<ApiState>>) -> ApiResult<Response> {
+    let started = state
+        .pairing
+        .start()
+        .map_err(|e| ApiError(StatusCode::SERVICE_UNAVAILABLE, e.to_string()))?;
+    Ok(no_store(json!(started)))
+}
+
+async fn pair_claim(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<ClaimBody>,
+) -> ApiResult<Response> {
+    let claimed = state
+        .pairing
+        .claim(&body.user_code, &body.browser_key)
+        .map_err(|e| {
+            let msg = e.to_string();
+            let status = if msg.starts_with("too many") {
+                StatusCode::TOO_MANY_REQUESTS
+            } else if msg.starts_with("no pairing") {
+                StatusCode::NOT_FOUND
+            } else if msg.contains("already used") {
+                StatusCode::CONFLICT
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            ApiError(status, msg)
+        })?;
+    Ok(no_store(json!(claimed)))
+}
+
+async fn pair_cli_poll(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<DeviceCode>,
+) -> Response {
+    no_store(json!(state.pairing.cli_poll(&body.device_code)))
+}
+
+async fn pair_complete(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<CompleteBody>,
+) -> ApiResult<Response> {
+    state
+        .pairing
+        .complete(&body.device_code, body.sealed)
+        .map_err(|e| ApiError(StatusCode::BAD_REQUEST, e.to_string()))?;
+    Ok(no_store(json!({"ok": true})))
+}
+
+async fn pair_deny(State(state): State<Arc<ApiState>>, Json(body): Json<DeviceCode>) -> Response {
+    state.pairing.deny(&body.device_code);
+    no_store(json!({"ok": true}))
+}
+
+async fn pair_browser_poll(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<ClaimToken>,
+) -> Response {
+    no_store(json!(state.pairing.browser_poll(&body.claim_token)))
 }
 
 /// The public instance: browsing only. Account and login routes answer 403 so
@@ -175,6 +284,7 @@ fn public_router(state: Arc<ApiState>) -> Router {
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/search", get(search))
         .route("/media", get(media))
+        .merge(pair_routes())
         .route("/accounts/{*rest}", axum::routing::any(public_disabled))
         .route("/login/{*rest}", axum::routing::any(public_disabled))
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "no such API route".into()) });

@@ -711,3 +711,58 @@ async fn the_header_never_reaches_the_logs() {
         assert!(!logs.contains(secret), "a log line leaked a credential");
     }
 }
+
+// ---- device pairing routes -----------------------------------------------------
+
+#[tokio::test]
+async fn pair_short_link_redirects_with_only_a_valid_code() {
+    let app = public_app();
+    let response = app
+        .clone()
+        .oneshot(get("/pair?code=wdjb-mjht"))
+        .await
+        .unwrap();
+    assert!(response.status().is_redirection());
+    assert_eq!(
+        response.headers()[header::LOCATION],
+        "/#/pair?code=WDJB-MJHT"
+    );
+    let response = app
+        .clone()
+        .oneshot(get("/pair?code=%3Cscript%3E"))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::LOCATION], "/#/pair");
+}
+
+#[tokio::test]
+async fn pair_start_and_claim_are_never_cached() {
+    let app = public_app();
+    let response = app
+        .clone()
+        .oneshot(request("POST", "/api/pair/start", json!({})))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let bytes = to_bytes(response.into_body(), 1 << 16).await.unwrap();
+    let started: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(started["user_code"].as_str().unwrap().len(), 9);
+
+    let (status, value) = send(
+        &app,
+        request(
+            "POST",
+            "/api/pair/claim",
+            json!({"user_code": "BCDF-GHJK", "browser_key": "AAAA"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{value}");
+    let (_, poll) = send(
+        &app,
+        request("POST", "/api/pair/cli-poll", json!({"device_code": "nope"})),
+    )
+    .await;
+    assert_eq!(poll["status"], "expired");
+}

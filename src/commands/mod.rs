@@ -178,7 +178,18 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             };
             crate::server::serve(service, host, *port).await
         }
-        Command::Pair { web, no_qr } => pair_command(cli, &settings, web.as_deref(), *no_qr),
+        Command::Pair {
+            web,
+            no_qr,
+            yes,
+            link,
+        } => {
+            if *link {
+                pair_command(cli, &settings, web.as_deref(), *no_qr)
+            } else {
+                device_pair_command(cli, &settings, web.as_deref(), *no_qr, *yes).await
+            }
+        }
     }
 }
 
@@ -229,6 +240,135 @@ fn pair_command(cli: &Cli, settings: &Settings, web: Option<&str>, no_qr: bool) 
     eprintln!();
     eprintln!("The web app keeps the account in that browser only (localStorage). Remove it");
     eprintln!("there with the trash button in the account switcher.");
+    Ok(())
+}
+
+/// `reddttytui pair`: the device flow. See `crate::device_pair`.
+async fn device_pair_command(
+    cli: &Cli,
+    settings: &Settings,
+    web: Option<&str>,
+    no_qr: bool,
+    yes: bool,
+) -> Result<()> {
+    let store = AccountStore::load_default()?;
+    let account = accounts::resolve_account(&store, cli.account.as_deref())?.ok_or_else(|| {
+        anyhow!(
+            "no saved account to pair. Sign in first (`reddttytui login session` or `reddttytui login oauth`), or pick one with --account <id> (see `reddttytui accounts list`)."
+        )
+    })?;
+    let paired = crate::pairing::PairedAccount::from_account(&account)?;
+    let base = web_url(web, settings).trim_end_matches('/').to_string();
+    let http = reqwest::Client::builder()
+        .user_agent(settings.reddit.user_agent.clone())
+        .timeout(std::time::Duration::from_secs(20))
+        .build()?;
+    let post = |path: &'static str, body: serde_json::Value| {
+        let http = http.clone();
+        let url = format!("{base}/api/pair/{path}");
+        async move {
+            let response = http
+                .post(&url)
+                .json(&body)
+                .send()
+                .await
+                .with_context(|| format!("could not reach {url}"))?;
+            let status = response.status();
+            let value: serde_json::Value = response.json().await.unwrap_or_default();
+            if !status.is_success() {
+                bail!(
+                    "{}",
+                    value["error"].as_str().unwrap_or("pairing request failed")
+                );
+            }
+            Ok::<_, anyhow::Error>(value)
+        }
+    };
+
+    let started = post("start", serde_json::json!({})).await?;
+    let device_code = started["device_code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let user_code = started["user_code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let interval = started["interval"].as_u64().unwrap_or(2).max(1);
+    let expires = started["expires_in"].as_u64().unwrap_or(600);
+    if device_code.is_empty() || user_code.is_empty() {
+        bail!("the web app did not start a pairing; is {base} a reddttytui server?");
+    }
+    let short = base
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
+    let tty = std::io::stdout().is_terminal();
+    let (b, d, r) = if tty {
+        ("\x1b[1m", "\x1b[2m", "\x1b[0m")
+    } else {
+        ("", "", "")
+    };
+    println!();
+    println!("  Pair {b}{}{r} with a browser", account.display());
+    println!();
+    println!("  1. Open   {b}{short}/pair{r}");
+    println!("  2. Enter  {b}{user_code}{r}");
+    println!();
+    if !no_qr
+        && tty
+        && let Some(lines) = crate::pairing::qr_lines(&format!("{base}/pair?code={user_code}"))
+    {
+        println!("  {d}or scan:{r}");
+        for line in lines {
+            println!("  {line}");
+        }
+        println!();
+    }
+    eprintln!(
+        "  {d}Waiting for the browser… (code expires in {} min, Ctrl+C to cancel){r}",
+        expires / 60
+    );
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(expires);
+    let (browser_key, fingerprint) = loop {
+        if std::time::Instant::now() > deadline {
+            bail!("the code expired; run `reddttytui pair` again");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+        let poll = post(
+            "cli-poll",
+            serde_json::json!({ "device_code": device_code }),
+        )
+        .await?;
+        match poll["status"].as_str() {
+            Some("claimed") => {
+                break (
+                    poll["browser_key"].as_str().unwrap_or_default().to_string(),
+                    poll["fingerprint"].as_str().unwrap_or_default().to_string(),
+                );
+            }
+            Some("expired") => bail!("the code expired; run `reddttytui pair` again"),
+            _ => {}
+        }
+    };
+
+    eprintln!();
+    eprintln!("  A browser entered the code. It shows:  {b}{fingerprint}{r}");
+    if !yes {
+        let answer = read_line_from_stdin("  Send your account to it? [Y/n] ").await?;
+        if answer.to_ascii_lowercase().starts_with('n') {
+            let _ = post("deny", serde_json::json!({ "device_code": device_code })).await;
+            bail!("pairing cancelled; nothing was sent");
+        }
+    }
+    let sealed = crate::device_pair::seal_for(&browser_key, &user_code, &paired)?;
+    let mut body = serde_json::to_value(&sealed)?;
+    body["device_code"] = serde_json::json!(device_code);
+    post("complete", body).await?;
+    eprintln!();
+    eprintln!("  {b}Paired.{r} The account is now in that browser only, encrypted end to end;");
+    eprintln!("  the server relayed ciphertext and has already forgotten it. Remove it there");
+    eprintln!("  from the account menu; log out of Reddit to revoke it everywhere.");
     Ok(())
 }
 

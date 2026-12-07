@@ -8,6 +8,7 @@ pub mod app;
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod device_pair;
 pub mod error;
 pub mod event;
 pub mod library;

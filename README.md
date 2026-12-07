@@ -60,32 +60,39 @@ The public instance can also read Reddit as you, with an account you already
 signed in to on your own machine (CLI, TUI or desktop app). Pair it:
 
 ```bash
-reddttytui accounts list               # see your accounts and ids
 reddttytui pair                        # pair the active account
-reddttytui pair --account session-me   # or a specific one
-reddttytui pair --no-qr                # link only, no QR code
+reddttytui pair --account session-me   # or a specific one (reddttytui accounts list)
 reddttytui pair --web https://my.host  # another web app (or REDDTTYTUI_WEB_URL, or web.url in config.toml)
 ```
 
-`pair` prints a link (and a QR code when it fits the terminal). Open it in the
-browser you want to use, or scan the code with your phone. The web app stores
-the account in that browser and adds it to the account switcher. Pair as many
-accounts as you like; remove one with its trash button.
+It works like signing in to a TV or a CLI with a device code:
+
+```
+  Pair u/you · Old Reddit with a browser
+
+  1. Open   reddttytui.pwa.pit.world/pair
+  2. Enter  WDJB-MJHT
+```
+
+Open the page in the browser you want to use (or scan the QR code with your
+phone), type the code, check that the fingerprint the page shows matches the
+one in your terminal, and confirm there. The account appears in the browser's
+account switcher. Pair as many accounts as you like; remove one from the menu.
 
 How it works, plainly:
 
-- The link is `https://reddttytui.pwa.pit.world/#/pair/v1.<key>.<nonce>.<data>`.
-  The account (Old Reddit session cookie, or Reddit OAuth client id and
-  refresh token) is encrypted with AES-256-GCM under a fresh random key. The
-  key is in the link too, after the `#`. Browsers never send that part to a
-  server, so neither the key nor the account appears in any request path or
-  server log. The web app decrypts it in the browser (WebCrypto) and removes
-  it from the address bar.
-- **The link is the credential.** Anyone who has the whole link can read
-  Reddit as you until you revoke the session on Reddit: log out on all
-  devices (session accounts) or revoke the app at reddit.com/prefs/apps
-  (OAuth). Do not paste it into chats, issues or screenshots. Removing the
-  account in the web app only deletes it from that browser.
+- The flow is shaped like the OAuth 2.1 device authorization grant
+  (RFC 8628): the terminal gets a secret device code and a short user code
+  (consonants only, eight letters, ten minutes), the browser enters the user
+  code, and both sides poll.
+- The browser makes a one-time ECDH P-256 key pair and sends only its public
+  key. The terminal encrypts the account to that key (ECDH, HKDF-SHA256,
+  AES-256-GCM). The server relays ciphertext it cannot read, keeps it in memory
+  only, hands it over once and forgets the session; nothing touches disk or
+  logs. Both screens show a fingerprint of the browser key, and the terminal
+  asks before sending, so a code read off your screen by someone else is useless.
+- `reddttytui pair --link` still prints the old self-contained link for
+  offline use; that link is itself the credential.
 - The web app keeps paired accounts in that browser's localStorage only.
 - With a paired account active, each API call sends it in the
   `X-Reddtty-Account` header (base64url JSON), over HTTPS only. The server
@@ -203,7 +210,7 @@ reddttytui post 1abcde               # id, t3_id or a permalink
 reddttytui comments 1abcde --sort new
 reddttytui search "async traits" --in rust
 reddttytui --demo feed --json | jq '.posts[].title'
-reddttytui pair                      # link that opens this account in the web app
+reddttytui pair                      # use this account in a browser (short code)
 ```
 
 ## MCP

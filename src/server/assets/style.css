@@ -293,3 +293,10 @@ code.inline { font-family: var(--mono); font-size: 12px; background: var(--surfa
 .notice a{color:var(--accent)}
 .code{white-space:pre-wrap;overflow-x:auto;padding:10px;border-radius:8px;background:var(--panel2,rgba(255,255,255,.04));font:12px/1.5 var(--mono)}
 .site-foot{padding:8px 8px calc(84px + env(safe-area-inset-bottom))}
+
+/* Device pairing */
+.pair-form{display:flex;gap:8px;margin:12px 0}
+.pair-code{flex:1;min-width:0;font:600 22px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit}
+.pair-code:focus{outline:2px solid var(--accent);outline-offset:1px}
+.fingerprint{font:700 28px/1.2 var(--mono);letter-spacing:.08em;color:var(--accent);margin:4px 0 8px}
+.error-text{color:#f26262}
