@@ -16,7 +16,7 @@ detail it behaves as the reverse of `Tab` (both toggle the two panes).
 | `?` | Open keyboard help |
 | `:` or `Ctrl+P` | Open the command palette |
 | `S` | Open Settings |
-| `T` | Cycle dark, light, Catppuccin, high-contrast and mono themes (persisted) |
+| `T` | Cycle themes: HQ, dark, light, Catppuccin, high contrast, mono, Dracula, Nord, Tokyo Night, Gruvbox, Matrix (persisted) |
 | Terminal resize | Layout recalculates automatically; no restart required |
 
 Mouse wheel, clicks and double-clicks are described at the end of this file.
@@ -404,5 +404,17 @@ Mouse support is enabled by default (`ui.mouse_enabled = true`).
 | Click a bookmark | Open that saved post |
 | Click a filter row | Select/toggle that local rule |
 | Click a command | Run that command |
+| Hover anything clickable | It lights up (cards light their frame) |
+| Right-click a post | Context menu: open, open in browser, bookmark, read/unread, image, community |
+| Right-click a comment | Context menu: collapse, parent, thread root, OP only, open in browser |
+| Right-click elsewhere | Context menu: refresh, sort, search, go to subreddit, bookmarks, palette, settings, help |
+| Middle-click a post | Open it in the browser |
+| Click a status-bar hint | Press that key (`s Sort` opens Sort, `? Help` opens help) |
+| Click the brand | Go Home |
+| Click the theme chip | Cycle themes |
+| Click the source badge | Change source |
 
-Mouse support supplements the keyboard; it never replaces it.
+Every menu item and hint is the same key press the keyboard uses, so mouse and
+keyboard can never disagree. Mouse support supplements the keyboard; it never
+replaces it. Tracking is any-motion SGR (`?1003h`/`?1006h`), so it works over
+SSH, tmux and mosh.

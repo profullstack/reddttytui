@@ -11,13 +11,22 @@
 
 ## TL;DR
 
-A keyboard-first Reddit reader for the terminal, written in Rust with
-[Ratatui](https://ratatui.rs).
+A keyboard-first, mouse-friendly Reddit reader for the terminal, written in Rust
+on [hqtui](https://hqtui.com).
 
-- Feeds, post detail, nested comments and an image viewer (Kitty, iTerm2, Sixel, half-blocks)
+- Feeds, post detail, nested comments and an image viewer: truecolor half-blocks
+  everywhere (including over SSH, tmux and mosh), Kitty placeholders on Kitty/Ghostty
 - Sources: Redlib, Old Reddit HTML, Reddit OAuth or offline demo data
 - Local bookmarks, read state and filters; nothing is written to Reddit
-- Command palette, mouse support, 8 themes
+- Mouse first-class: hover, click, double-click, right-click menus, middle-click,
+  clickable status-bar hints and top-bar chips
+- [OpenIcon](https://logicsrc.com/openicon) glyphs (Nerd Font with `NERD_FONT=1`,
+  else Unicode, else ASCII) and the hqtui themes: HQ (default), Dracula, Nord,
+  Tokyo Night, Gruvbox, Matrix, plus dark, light, Catppuccin, high contrast, mono
+- Command palette
+
+For the best icons, use a Nerd Font in your terminal and set `NERD_FONT=1`. For
+OpenEmoji artwork in emoji glyphs, run `npx @profullstack/hqtui fonts install`.
 
 Press `?` inside the app for all keys, or see [`docs/KEYBINDINGS.md`](docs/KEYBINDINGS.md).
 
@@ -73,10 +82,10 @@ The config lives at `~/.config/reddttytui/config.toml`
 
 ```toml
 [general]
-theme = "dark"          # dark | light | latte | frappe | macchiato | mocha | high-contrast | mono
+theme = "hq"            # hq | dark | light | latte | frappe | macchiato | mocha | high-contrast | mono | dracula | nord | tokyo-night | gruvbox | matrix
 
 [images]
-protocol = "auto"       # auto | kitty | iterm2 | sixel | halfblocks | disabled
+protocol = "auto"       # auto | kitty | halfblocks | disabled (iterm2/sixel fall back to halfblocks)
 
 [provider]
 type = "redlib"         # demo | redlib | old-reddit | reddit
