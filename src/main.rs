@@ -13,7 +13,6 @@ use reddttytui::event::AppEvent;
 use reddttytui::media::ImageManager;
 use reddttytui::media::ImageMode;
 use reddttytui::models::{FeedSort, FeedSpec};
-use reddttytui::providers;
 use reddttytui::tui::Terminal;
 use reddttytui::tui::input::Event;
 use reddttytui::utils::text::normalize_subreddit;
@@ -34,6 +33,9 @@ async fn main() {
 async fn run() -> Result<()> {
     let cli = Cli::parse();
     init_logging();
+    if let Some(result) = reddttytui::commands::dispatch(&cli).await {
+        return result;
+    }
 
     let (config_path, mut warnings) = if let Some(path) = cli.config.clone() {
         (path, Vec::new())
@@ -199,7 +201,7 @@ async fn run() -> Result<()> {
         provider = settings.provider.kind.label(),
         "starting reddttytui"
     );
-    let setup = providers::build_provider(&settings, cli.demo);
+    let setup = reddttytui::accounts::startup_provider(&cli, &settings)?;
     let mut notices = warnings;
     notices.extend(setup.notices);
 

@@ -588,3 +588,52 @@ async fn oversized_error_response_is_bounded() {
     // The error is still classified without buffering the whole body.
     assert!(!error.to_string().contains("xxxx"));
 }
+
+#[tokio::test]
+async fn old_reddit_session_cookie_is_sent_on_every_request() {
+    let server = spawn_server(|_path, _index| Reply::html(OLD_FEED));
+    let mut config = HtmlClientConfig::new(&server.base, "reddttytui/0.1.0 (tests)");
+    config.allow_network = true;
+    config.cookie = Some("Cookie: reddit_session=s3ss10n".into());
+    let provider = OldRedditProvider::new(config).unwrap();
+    provider.get_feed(home(FeedSort::Hot)).await.unwrap();
+    provider
+        .get_feed(FeedRequest::first(
+            FeedSpec::Subreddit("rust".into()),
+            FeedSort::New,
+            TopRange::Week,
+            25,
+        ))
+        .await
+        .unwrap();
+    let requests = server.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].path, "/", "the signed-in front page");
+    for request in requests.iter() {
+        assert_eq!(request.header("cookie"), Some("reddit_session=s3ss10n"));
+    }
+}
+
+#[tokio::test]
+async fn old_reddit_without_session_sends_no_cookie() {
+    let server = spawn_server(|_path, _index| Reply::html(OLD_FEED));
+    let provider = old_provider(&server, true);
+    provider.get_feed(home(FeedSort::Hot)).await.unwrap();
+    assert!(
+        server.requests.lock().unwrap()[0]
+            .header("cookie")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn old_reddit_get_post_by_id_uses_the_comments_route() {
+    let server = spawn_server(|_path, _index| Reply::html(OLD_COMMENTS));
+    let provider = old_provider(&server, true);
+    let _ = provider.get_post("abc123").await;
+    assert_eq!(server.requests.lock().unwrap()[0].path, "/comments/abc123/");
+    assert!(matches!(
+        provider.get_post("../etc").await,
+        Err(ProviderError::InvalidInput(_))
+    ));
+}

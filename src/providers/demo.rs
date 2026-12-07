@@ -52,6 +52,15 @@ const IMAGES: &[(&str, &[u8])] = &[
     ("tall.png", include_bytes!("../../fixtures/images/tall.png")),
 ];
 
+/// Bytes of an embedded demo image addressed as `demo://img/<name>`.
+pub fn demo_image(url: &str) -> Option<&'static [u8]> {
+    let name = url.strip_prefix("demo://img/")?;
+    IMAGES
+        .iter()
+        .find(|(file, _)| *file == name)
+        .map(|(_, bytes)| *bytes)
+}
+
 pub struct DemoProvider {
     posts: Vec<Post>,
     comments: HashMap<String, Vec<Comment>>,

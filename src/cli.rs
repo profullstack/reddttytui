@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::config::{ImageProtocolSetting, ProviderKind};
 
@@ -83,19 +83,19 @@ impl From<ProviderArg> for ProviderKind {
 )]
 pub struct Cli {
     /// Use the embedded demo data (works offline, no Reddit credentials).
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub demo: bool,
 
     /// Select the content source for this session.
-    #[arg(long, value_enum, value_name = "PROVIDER")]
+    #[arg(long, value_enum, value_name = "PROVIDER", global = true)]
     pub provider: Option<ProviderArg>,
 
     /// Base URL of the Redlib instance to use (with --provider redlib).
-    #[arg(long, value_name = "URL")]
+    #[arg(long, value_name = "URL", global = true)]
     pub redlib_instance: Option<String>,
 
     /// Explicitly allow network requests for HTML providers for this session.
-    #[arg(long)]
+    #[arg(long, global = true)]
     pub allow_network: bool,
 
     /// Open a subreddit directly (accepts rust, r/rust or a reddit.com URL).
@@ -127,8 +127,136 @@ pub struct Cli {
     pub diagnostics: bool,
 
     /// Use a specific configuration file instead of the default location.
-    #[arg(long, value_name = "PATH")]
+    #[arg(long, value_name = "PATH", global = true)]
     pub config: Option<PathBuf>,
+
+    /// Use a saved account for this session (see: reddttytui accounts list).
+    #[arg(long, value_name = "ID", global = true)]
+    pub account: Option<String>,
+
+    /// Run a command instead of the terminal UI.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Non-TUI surfaces: CLI, MCP server and HTTP API / PWA.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Add an account (Reddit OAuth, Old Reddit session, Redlib or demo).
+    Login {
+        #[command(subcommand)]
+        method: LoginMethod,
+    },
+    /// List, switch or remove saved accounts.
+    Accounts {
+        #[command(subcommand)]
+        action: Option<AccountsAction>,
+    },
+    /// Print a feed: home (default), popular, or a subreddit.
+    Feed {
+        /// r/rust, rust, popular or home.
+        #[arg(value_name = "SUBREDDIT")]
+        sub: Option<String>,
+        /// best, hot, new, top, rising or controversial.
+        #[arg(short = 's', long)]
+        sort: Option<String>,
+        /// Time range for top: hour, day, week, month, year, all.
+        #[arg(short = 't', long)]
+        time: Option<String>,
+        #[arg(short = 'n', long, default_value_t = 25)]
+        limit: u32,
+        /// Pagination cursor from a previous page.
+        #[arg(long)]
+        after: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print one post.
+    Post {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print a post's comment tree.
+    Comments {
+        id: String,
+        /// best, top, new, controversial or old.
+        #[arg(short = 's', long)]
+        sort: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search posts (all of Reddit or one subreddit).
+    Search {
+        #[arg(required = true, num_args = 1..)]
+        query: Vec<String>,
+        #[arg(short = 'r', long = "in", value_name = "SUBREDDIT")]
+        sub: Option<String>,
+        #[arg(short = 's', long)]
+        sort: Option<String>,
+        #[arg(short = 'n', long, default_value_t = 25)]
+        limit: u32,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a Model Context Protocol server on stdio.
+    Mcp,
+    /// Serve the JSON API and the installable web app (PWA).
+    Serve {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8787)]
+        port: u16,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LoginMethod {
+    /// Reddit OAuth with your approved app's client id (authorization code).
+    Oauth {
+        #[arg(long)]
+        client_id: String,
+        /// Client secret (omit for installed apps).
+        #[arg(long)]
+        secret: Option<String>,
+        /// Redirect URI registered on the app.
+        #[arg(long)]
+        redirect_uri: Option<String>,
+        /// Do not listen on localhost; paste the redirected URL or code instead.
+        #[arg(long)]
+        paste: bool,
+        /// Seconds to wait for the localhost redirect.
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+    },
+    /// Old Reddit with your own browser session cookie (reddit_session).
+    Session {
+        /// Cookie value or full Cookie header; read from stdin when omitted.
+        #[arg(long)]
+        cookie: Option<String>,
+    },
+    /// A Redlib instance you chose (no login; enables network for it).
+    Redlib { instance: String },
+    /// The embedded demo data.
+    Demo,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AccountsAction {
+    /// List accounts (secrets masked).
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Make an account active.
+    Use { id: String },
+    /// Remove an account.
+    Remove { id: String },
+    /// Show the active account.
+    Whoami {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[cfg(test)]
@@ -193,6 +321,71 @@ mod tests {
         assert_eq!(
             ProviderKind::from(ProviderArg::Redlib),
             ProviderKind::Redlib
+        );
+    }
+
+    #[test]
+    fn parses_subcommands_and_global_flags() {
+        let cli = Cli::try_parse_from([
+            "reddttytui",
+            "feed",
+            "r/rust",
+            "--sort",
+            "new",
+            "--json",
+            "--demo",
+        ])
+        .unwrap();
+        assert!(cli.demo);
+        match cli.command {
+            Some(Command::Feed {
+                sub,
+                sort,
+                json,
+                limit,
+                ..
+            }) => {
+                assert_eq!(sub.as_deref(), Some("r/rust"));
+                assert_eq!(sort.as_deref(), Some("new"));
+                assert!(json);
+                assert_eq!(limit, 25);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        let cli = Cli::try_parse_from(["reddttytui", "--account", "demo", "accounts", "use", "x"])
+            .unwrap();
+        assert_eq!(cli.account.as_deref(), Some("demo"));
+        assert!(matches!(
+            cli.command,
+            Some(Command::Accounts {
+                action: Some(AccountsAction::Use { .. })
+            })
+        ));
+        let cli = Cli::try_parse_from(["reddttytui", "serve", "--port", "9000"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Serve { port: 9000, .. })
+        ));
+        let cli = Cli::try_parse_from([
+            "reddttytui",
+            "login",
+            "oauth",
+            "--client-id",
+            "abc",
+            "--paste",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Login {
+                method: LoginMethod::Oauth { paste: true, .. }
+            })
+        ));
+        assert!(
+            Cli::try_parse_from(["reddttytui"])
+                .unwrap()
+                .command
+                .is_none()
         );
     }
 
