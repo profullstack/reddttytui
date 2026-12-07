@@ -157,10 +157,133 @@ impl OldRedditProvider {
     }
 }
 
+impl OldRedditProvider {
+    async fn subscriptions_from_menu(&self) -> Result<Vec<String>, ProviderError> {
+        let url = self
+            .client
+            .base()
+            .join("/")
+            .map_err(|e| ProviderError::InvalidInput(e.to_string()))?;
+        let page = self.client.fetch(&url).await?;
+        Ok(parse_subscription_menu(&page.body))
+    }
+}
+
+/// Names from a `/subreddits/mine` JSON listing.
+pub(crate) fn parse_subscription_listing(json: &serde_json::Value) -> Vec<String> {
+    json.pointer("/data/children")
+        .and_then(serde_json::Value::as_array)
+        .map(|children| {
+            children
+                .iter()
+                .filter_map(|c| {
+                    c.pointer("/data/display_name")
+                        .and_then(serde_json::Value::as_str)
+                })
+                .filter(|name| !name.starts_with("u_"))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Names from the "my subreddits" dropdown (`div.srdrop a.choice`) or the
+/// subreddit bar (`#sr-header-area a`) of a signed-in old.reddit page.
+pub(crate) fn parse_subscription_menu(html: &str) -> Vec<String> {
+    let doc = Html::parse_document(html);
+    let mut names = Vec::new();
+    for selector in [
+        "div.drop-choices.srdrop a.choice",
+        "#sr-header-area .sr-list a",
+    ] {
+        let Ok(sel) = scraper::Selector::parse(selector) else {
+            continue;
+        };
+        for a in doc.select(&sel) {
+            let href = a.value().attr("href").unwrap_or_default();
+            let Some(rest) = href.split("/r/").nth(1) else {
+                continue;
+            };
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            let lower = name.to_ascii_lowercase();
+            if name.len() >= 2
+                && !matches!(
+                    lower.as_str(),
+                    "all" | "popular" | "random" | "friends" | "mod" | "randnsfw"
+                )
+                && !names.iter().any(|n: &String| n.eq_ignore_ascii_case(&name))
+            {
+                names.push(name);
+            }
+        }
+        if !names.is_empty() {
+            break;
+        }
+    }
+    names
+}
+
 #[async_trait]
 impl ContentProvider for OldRedditProvider {
     fn name(&self) -> &'static str {
         "Old Reddit HTML"
+    }
+
+    async fn subscriptions(&self) -> Result<Vec<String>, ProviderError> {
+        if !self.client.has_session() {
+            return Err(ProviderError::Unsupported(
+                "sign in with a session account to see your subscriptions".into(),
+            ));
+        }
+        // The JSON listing pages through every subscription; old.reddit
+        // answers it for a cookie session. If it is refused, fall back to the
+        // "my subreddits" menu every signed-in page carries.
+        let mut names = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..20 {
+            let mut url = self
+                .client
+                .base()
+                .join("/subreddits/mine/subscriber.json")
+                .map_err(|e| ProviderError::InvalidInput(e.to_string()))?;
+            {
+                let mut q = url.query_pairs_mut();
+                q.append_pair("limit", "100");
+                q.append_pair("raw_json", "1");
+                if let Some(cursor) = &after {
+                    q.append_pair("after", cursor);
+                }
+            }
+            let page = match self.client.fetch(&url).await {
+                Ok(page) => page,
+                Err(error) if names.is_empty() => {
+                    tracing::info!(error = %error, "subscription JSON refused; reading the menu");
+                    return self.subscriptions_from_menu().await;
+                }
+                Err(_) => break,
+            };
+            let Ok(json) = serde_json::from_str::<serde_json::Value>(&page.body) else {
+                if names.is_empty() {
+                    return self.subscriptions_from_menu().await;
+                }
+                break;
+            };
+            names.extend(parse_subscription_listing(&json));
+            after = json
+                .pointer("/data/after")
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if after.is_none() {
+                break;
+            }
+        }
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+        names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        Ok(names)
     }
 
     fn short_name(&self) -> &'static str {
@@ -747,5 +870,29 @@ mod tests {
         assert_eq!(posts[0].title, "");
         assert_eq!(posts[0].author, "[deleted]");
         assert_eq!(posts[0].created_utc, 0);
+    }
+
+    #[test]
+    fn subscription_listing_and_menu_parse() {
+        let json = serde_json::json!({"data": {"after": null, "children": [
+            {"data": {"display_name": "rust"}},
+            {"data": {"display_name": "u_someone"}},
+            {"data": {"display_name": "selfhosted"}}
+        ]}});
+        assert_eq!(
+            parse_subscription_listing(&json),
+            vec!["rust", "selfhosted"]
+        );
+
+        let html = r#"<div class="drop-choices srdrop">
+            <a class="choice" href="https://old.reddit.com/r/linux/">linux</a>
+            <a class="choice" href="https://old.reddit.com/r/AskScience/">AskScience</a>
+            <a class="choice" href="https://old.reddit.com/subreddits/">edit subscriptions</a>
+        </div>"#;
+        assert_eq!(parse_subscription_menu(html), vec!["linux", "AskScience"]);
+
+        let bar = r#"<div id="sr-header-area"><ul class="sr-list"><li><a href="/r/popular/">popular</a></li>
+            <li><a href="/r/gaming/">gaming</a></li></ul></div>"#;
+        assert_eq!(parse_subscription_menu(bar), vec!["gaming"]);
     }
 }

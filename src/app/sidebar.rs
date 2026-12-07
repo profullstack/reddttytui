@@ -19,6 +19,9 @@ pub struct SidebarSection {
 #[derive(Clone, Debug, Default)]
 pub struct SidebarState {
     pub selected: usize,
+    /// The signed-in account's subscribed subreddits, when the source can
+    /// list them. Replaces the suggested communities.
+    pub subscriptions: Vec<String>,
 }
 
 pub const SUGGESTED: [&str; 10] = [
@@ -34,7 +37,11 @@ pub const SUGGESTED: [&str; 10] = [
     "gaming",
 ];
 
-pub fn sections(settings: &Settings, caps: ProviderCapabilities) -> Vec<SidebarSection> {
+pub fn sections(
+    settings: &Settings,
+    caps: ProviderCapabilities,
+    subscriptions: &[String],
+) -> Vec<SidebarSection> {
     let mut out = Vec::new();
 
     let nav = vec![
@@ -57,17 +64,33 @@ pub fn sections(settings: &Settings, caps: ProviderCapabilities) -> Vec<SidebarS
     });
 
     let favorites: Vec<String> = settings.favorites.clone();
-    let communities: Vec<SidebarEntry> = SUGGESTED
-        .iter()
-        .filter(|name| !favorites.iter().any(|f| f.eq_ignore_ascii_case(name)))
-        .map(|name| subreddit_entry(name, false))
-        .collect();
-    if !communities.is_empty() {
+    if !subscriptions.is_empty() {
+        let mut subs: Vec<&String> = subscriptions
+            .iter()
+            .filter(|name| !favorites.iter().any(|f| f.eq_ignore_ascii_case(name)))
+            .collect();
+        subs.sort_by_key(|name| name.to_ascii_lowercase());
         out.push(SidebarSection {
-            title: "COMMUNITIES",
-            entries: communities,
+            title: "SUBSCRIPTIONS",
+            entries: subs
+                .into_iter()
+                .map(|name| subreddit_entry(name, false))
+                .collect(),
             empty_hint: "",
         });
+    } else {
+        let communities: Vec<SidebarEntry> = SUGGESTED
+            .iter()
+            .filter(|name| !favorites.iter().any(|f| f.eq_ignore_ascii_case(name)))
+            .map(|name| subreddit_entry(name, false))
+            .collect();
+        if !communities.is_empty() {
+            out.push(SidebarSection {
+                title: "COMMUNITIES",
+                entries: communities,
+                empty_hint: "",
+            });
+        }
     }
 
     out.push(SidebarSection {
@@ -104,8 +127,12 @@ fn subreddit_entry(name: &str, favorite: bool) -> SidebarEntry {
     }
 }
 
-pub fn entries(settings: &Settings, caps: ProviderCapabilities) -> Vec<SidebarEntry> {
-    sections(settings, caps)
+pub fn entries(
+    settings: &Settings,
+    caps: ProviderCapabilities,
+    subscriptions: &[String],
+) -> Vec<SidebarEntry> {
+    sections(settings, caps, subscriptions)
         .into_iter()
         .flat_map(|section| section.entries)
         .collect()
@@ -126,10 +153,10 @@ mod tests {
     #[test]
     fn sections_include_navigation_and_favorites() {
         let settings = Settings::default();
-        let sections = sections(&settings, ProviderCapabilities::default());
+        let sections = sections(&settings, ProviderCapabilities::default(), &[]);
         assert_eq!(sections[0].title, "NAVIGATION");
         assert!(sections.iter().any(|s| s.title == "FAVORITES"));
-        let flat = entries(&settings, ProviderCapabilities::default());
+        let flat = entries(&settings, ProviderCapabilities::default(), &[]);
         assert!(flat.iter().any(|e| e.spec == FeedSpec::Home));
         let favorites = sections
             .iter()
@@ -142,7 +169,7 @@ mod tests {
     #[test]
     fn favorite_communities_are_not_duplicated() {
         let settings = Settings::default();
-        let flat = entries(&settings, ProviderCapabilities::default());
+        let flat = entries(&settings, ProviderCapabilities::default(), &[]);
         let rust_count = flat
             .iter()
             .filter(|e| e.spec == FeedSpec::Subreddit("rust".into()))
@@ -154,5 +181,19 @@ mod tests {
     fn selection_is_clamped() {
         assert_eq!(clamp_selection(5, 3), 2);
         assert_eq!(clamp_selection(0, 0), 0);
+    }
+
+    #[test]
+    fn subscriptions_replace_the_suggestions() {
+        let settings = Settings::default();
+        let subs = vec!["zig".to_string(), "Emacs".to_string()];
+        let sections = sections(&settings, ProviderCapabilities::default(), &subs);
+        assert!(sections.iter().any(|s| s.title == "SUBSCRIPTIONS"));
+        assert!(!sections.iter().any(|s| s.title == "COMMUNITIES"));
+        let labels: Vec<String> = entries(&settings, ProviderCapabilities::default(), &subs)
+            .into_iter()
+            .map(|e| e.label)
+            .collect();
+        assert!(labels.contains(&"r/Emacs".to_string()) && labels.contains(&"r/zig".to_string()));
     }
 }

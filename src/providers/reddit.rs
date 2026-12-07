@@ -498,6 +498,34 @@ impl ContentProvider for RedditProvider {
         })
     }
 
+    async fn subscriptions(&self) -> Result<Vec<String>, ProviderError> {
+        if self.config.refresh_token.is_none() {
+            return Err(ProviderError::Unsupported(
+                "app-only OAuth has no account; log in with `reddttytui login oauth`".into(),
+            ));
+        }
+        let mut names = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..20 {
+            let mut query = vec![("limit", "100".to_string()), ("raw_json", "1".to_string())];
+            if let Some(cursor) = &after {
+                query.push(("after", cursor.clone()));
+            }
+            let json = self.get_json("/subreddits/mine/subscriber", &query).await?;
+            names.extend(super::html::old_reddit::parse_subscription_listing(&json));
+            after = json
+                .pointer("/data/after")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if after.is_none() {
+                break;
+            }
+        }
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+        Ok(names)
+    }
+
     async fn get_more_comments(
         &self,
         post_id: &str,

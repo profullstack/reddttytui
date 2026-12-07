@@ -14,6 +14,7 @@ pub fn section(title: &str) -> &'static str {
     match title {
         "NAVIGATION" => icon("compass"),
         "COMMUNITIES" => icon("users"),
+        "SUBSCRIPTIONS" => icon("rss"),
         "FAVORITES" => icon("star"),
         "ACCOUNTS" => icon("user-circle"),
         _ => "",

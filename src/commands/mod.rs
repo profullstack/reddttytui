@@ -72,6 +72,25 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             let service = build_service(cli, settings)?;
             accounts_command(&service, action.as_ref())
         }
+        Command::Subs { json } => {
+            let service = build_service(cli, settings)?;
+            let subs = service.subscriptions().await?;
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&subs)?);
+            } else if subs.is_empty() {
+                println!("No subscriptions (is a signed-in account active? `reddttytui accounts`)");
+            } else {
+                for name in &subs {
+                    println!("r/{name}");
+                }
+                eprintln!(
+                    "{} subscriptions · {}",
+                    subs.len(),
+                    service.info().account.display
+                );
+            }
+            Ok(())
+        }
         Command::Feed {
             sub,
             sort,

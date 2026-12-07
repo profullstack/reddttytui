@@ -134,6 +134,7 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/post/{id}", get(get_post))
         .route("/comments/{id}", get(get_comments))
         .route("/subreddit/{name}", get(get_subreddit))
+        .route("/subscriptions", get(subscriptions))
         .route("/search", get(search))
         .route("/media", get(media))
         .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "no such API route".into()) });
@@ -247,6 +248,11 @@ async fn health(State(state): State<Arc<ApiState>>) -> Json<Value> {
         "auth": state.token.is_some(),
         "public": state.service.is_public(),
     }))
+}
+
+async fn subscriptions(State(state): State<Arc<ApiState>>) -> ApiResult<Json<Value>> {
+    let subs = state.service.subscriptions().await?;
+    Ok(Json(json!({ "subscriptions": subs })))
 }
 
 async fn source(State(state): State<Arc<ApiState>>) -> Json<Value> {

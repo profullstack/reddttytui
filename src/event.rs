@@ -61,6 +61,11 @@ pub enum AppEvent {
         request: u64,
         result: Result<FeedPage, ProviderError>,
     },
+    /// The signed-in account's subscriptions arrived (or could not be listed).
+    SubscriptionsLoaded {
+        generation: u64,
+        result: Result<Vec<String>, ProviderError>,
+    },
     /// A login started from the Accounts panel finished.
     AccountLoggedIn {
         result: Result<crate::accounts::Account, String>,

@@ -147,6 +147,9 @@ pub struct App {
     pub accounts_panel: Option<accounts_panel::AccountsPanel>,
     /// The active account, shown in the top bar ("u/name · Old Reddit").
     pub account_label: Option<String>,
+    /// Bumped per provider so a late subscription list from the previous
+    /// account is ignored.
+    pub subscriptions_generation: u64,
     pub revealed: HashSet<String>,
     pub next_view_id: u64,
     pub next_request_id: u64,
@@ -284,6 +287,7 @@ impl App {
             accounts: None,
             accounts_panel: None,
             account_label: None,
+            subscriptions_generation: 0,
             revealed: HashSet::new(),
             next_view_id: 2,
             next_request_id: 1,
@@ -598,10 +602,29 @@ impl App {
         self.reload_provider_with(setup);
     }
 
+    /// Fetch the signed-in account's subscriptions in the background; the
+    /// sidebar shows them instead of the suggested communities.
+    pub fn request_subscriptions(&mut self) {
+        self.subscriptions_generation += 1;
+        self.sidebar.subscriptions.clear();
+        let generation = self.subscriptions_generation;
+        let provider = self.provider.clone();
+        let tx = self.tx.clone();
+        // Unit tests drive the app without a runtime; nothing to fetch there.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        runtime.spawn(async move {
+            let result = provider.subscriptions().await;
+            let _ = tx.send(AppEvent::SubscriptionsLoaded { generation, result });
+        });
+    }
+
     /// Install an already-built provider (an account switch builds one for
     /// the chosen account) and restart navigation on it.
     pub fn reload_provider_with(&mut self, setup: crate::providers::ProviderSetup) {
         self.provider = setup.provider;
+        self.request_subscriptions();
         self.demo = setup.demo;
         self.provider_label = self.provider.display_name();
         self.provider_status = None;
@@ -4205,7 +4228,11 @@ impl App {
     // ------------------------------------------------------------------
 
     pub fn sidebar_entries(&self) -> Vec<SidebarEntry> {
-        sidebar::entries(&self.settings, self.provider.capabilities())
+        sidebar::entries(
+            &self.settings,
+            self.provider.capabilities(),
+            &self.sidebar.subscriptions,
+        )
     }
 
     pub fn sidebar_selected_entry(&self) -> Option<SidebarEntry> {
@@ -5075,6 +5102,30 @@ impl App {
             AppEvent::Mouse(mouse) => self.handle_mouse(mouse),
             AppEvent::Resize(width, height) => self.set_size(width, height),
             AppEvent::AccountLoggedIn { result } => self.on_account_logged_in(result),
+            AppEvent::SubscriptionsLoaded { generation, result } => {
+                if generation == self.subscriptions_generation {
+                    match result {
+                        Ok(names) => {
+                            let count = names.len();
+                            self.sidebar.subscriptions = names;
+                            if count > 0 {
+                                tracing::info!(count, "subscriptions loaded");
+                            }
+                        }
+                        Err(crate::error::ProviderError::Unsupported(_)) => {
+                            self.sidebar.subscriptions.clear();
+                        }
+                        Err(error) => {
+                            self.sidebar.subscriptions.clear();
+                            self.notify(
+                                NoticeKind::Warning,
+                                format!("Could not load your subscriptions: {error}"),
+                            );
+                        }
+                    }
+                    self.dirty = true;
+                }
+            }
             AppEvent::Paste(text) => {
                 if let Some(panel) = &mut self.accounts_panel
                     && panel.takes_text()

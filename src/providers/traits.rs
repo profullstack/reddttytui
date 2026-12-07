@@ -107,6 +107,14 @@ pub trait ContentProvider: Send + Sync {
 
     async fn get_subreddit(&self, name: &str) -> Result<Subreddit, ProviderError>;
 
+    /// The signed-in account's subscribed subreddits (names without `r/`).
+    /// Sources without a signed-in account say so.
+    async fn subscriptions(&self) -> Result<Vec<String>, ProviderError> {
+        Err(ProviderError::Unsupported(
+            "listing subscriptions needs a signed-in account".into(),
+        ))
+    }
+
     async fn get_more_comments(
         &self,
         _post_id: &str,

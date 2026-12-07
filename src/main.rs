@@ -281,6 +281,7 @@ async fn run() -> Result<()> {
         app.account_label = active.map(|account| account.display());
     }
 
+    app.request_subscriptions();
     let initial_size = terminal.size();
     app.set_size(initial_size.width, initial_size.height);
     app.prepare();

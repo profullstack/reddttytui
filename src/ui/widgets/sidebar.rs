@@ -48,7 +48,7 @@ pub fn render(
     frame.render_widget(block, area);
     hit_map.push(area, HitTarget::Pane(Pane::Sidebar));
 
-    let sections = sidebar::sections(settings, caps);
+    let sections = sidebar::sections(settings, caps, &state.subscriptions);
     let mut items = Vec::new();
     let mut flat = 0usize;
     let mut selected_line = 0usize;

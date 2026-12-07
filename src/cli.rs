@@ -152,6 +152,11 @@ pub enum Command {
         #[command(subcommand)]
         action: Option<AccountsAction>,
     },
+    /// List the signed-in account's subscribed subreddits.
+    Subs {
+        #[arg(long)]
+        json: bool,
+    },
     /// Print a feed: home (default), popular, or a subreddit.
     Feed {
         /// r/rust, rust, popular or home.

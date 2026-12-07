@@ -40,6 +40,7 @@ impl App {
             accounts: None,
             accounts_panel: None,
             account_label: None,
+            subscriptions_generation: 0,
             revealed: HashSet::new(),
             next_view_id: 2,
             next_request_id: 1,

@@ -395,6 +395,17 @@ impl Service {
             .map_err(|e| anyhow!("{e}"))
     }
 
+    /// The active account's subscriptions (empty on the public instance).
+    pub async fn subscriptions(&self) -> Result<Vec<String>> {
+        if self.public {
+            return Ok(Vec::new());
+        }
+        self.provider()
+            .subscriptions()
+            .await
+            .map_err(|e| anyhow!("{e}"))
+    }
+
     pub async fn subreddit(&self, name: &str) -> Result<Subreddit> {
         let name =
             normalize_subreddit(name).ok_or_else(|| anyhow!("invalid subreddit `{name}`"))?;
