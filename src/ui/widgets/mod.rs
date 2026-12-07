@@ -1,4 +1,5 @@
 pub mod comment_tree;
+pub mod context_menu;
 pub mod post_card;
 pub mod sidebar;
 pub mod sort_tabs;

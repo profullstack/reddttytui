@@ -1605,3 +1605,48 @@ async fn narrow_status_bar_still_keeps_quit_and_help() {
     assert!(text.contains("q Quit"), "{text}");
     assert!(text.contains("? Help"), "{text}");
 }
+
+#[tokio::test]
+async fn right_click_opens_a_context_menu_with_post_actions() {
+    use reddttytui::tui::input::{MouseButton, MouseEvent, MouseEventKind};
+    let (mut app, _provider, _posts) = app_with_posts(120, 36).await;
+    draw(&mut app, 120, 36);
+    // Find a card on screen through the hit map, then right-click it.
+    let card = app
+        .hit_map
+        .iter()
+        .find(|area| matches!(area.target, reddttytui::app::hit::HitTarget::FeedPost(_)))
+        .map(|area| area.rect)
+        .expect("a feed card is clickable");
+    app.handle_mouse(MouseEvent::new(
+        MouseEventKind::Down(MouseButton::Right),
+        card.x + 4,
+        card.y + 2,
+    ));
+    assert!(app.context_menu.is_some(), "right-click opened no menu");
+    let terminal = draw(&mut app, 120, 36);
+    let text = screen(&terminal);
+    assert!(text.contains("Open in browser"), "{text}");
+    assert!(text.contains("Bookmark"), "{text}");
+}
+
+#[tokio::test]
+async fn status_bar_hints_are_clickable_keys() {
+    use reddttytui::tui::input::{MouseButton, MouseEvent, MouseEventKind};
+    let (mut app, _provider, _posts) = app_with_posts(140, 36).await;
+    draw(&mut app, 140, 36);
+    let sort = app
+        .hit_map
+        .iter()
+        .find(|area| {
+            matches!(&area.target, reddttytui::app::hit::HitTarget::Key(k)
+                if k.code == reddttytui::tui::input::KeyCode::Char('s'))
+        })
+        .map(|area| area.rect)
+        .expect("the s Sort hint is clickable");
+    app.handle_mouse(MouseEvent::new(MouseEventKind::Down(MouseButton::Left), sort.x, sort.y));
+    assert!(
+        matches!(app.modal, Some(reddttytui::app::modal::Modal::Sort(_))),
+        "clicking the hint did not open the sort menu"
+    );
+}

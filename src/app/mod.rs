@@ -1,3 +1,4 @@
+pub mod context;
 pub mod feed;
 pub mod gallery;
 pub mod health;
@@ -135,6 +136,10 @@ pub struct App {
     pub hit_map: HitMap,
     pub force_clear: bool,
     pub last_click: Option<(Instant, HitTarget)>,
+    /// What the mouse is over, for hover highlights.
+    pub hover: Option<HitTarget>,
+    /// The open right-click menu, drawn above everything else.
+    pub context_menu: Option<context::ContextMenu>,
     pub revealed: HashSet<String>,
     pub next_view_id: u64,
     pub next_request_id: u64,
@@ -267,6 +272,8 @@ impl App {
             hit_map: HitMap::default(),
             force_clear: false,
             last_click: None,
+            hover: None,
+            context_menu: None,
             revealed: HashSet::new(),
             next_view_id: 2,
             next_request_id: 1,
@@ -3460,6 +3467,12 @@ impl App {
         if key.kind == KeyEventKind::Release {
             return;
         }
+        if self.context_menu.is_some() {
+            self.dirty = true;
+            if self.context_key(key) {
+                return;
+            }
+        }
         self.dirty = true;
 
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
@@ -4204,10 +4217,160 @@ impl App {
     // Mouse
     // ------------------------------------------------------------------
 
-    pub fn handle_mouse(&mut self, mouse: MouseEvent) {
+    // ------------------------------------------------------------------
+    // Right-click menu
+    // ------------------------------------------------------------------
+
+    /// Keys while the context menu is open. Returns true when the key was
+    /// used by the menu; any other key closes it and is handled normally.
+    fn context_key(&mut self, key: KeyEvent) -> bool {
+        let Some(menu) = &mut self.context_menu else {
+            return false;
+        };
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => menu.move_by(-1),
+            KeyCode::Down | KeyCode::Char('j') => menu.move_by(1),
+            KeyCode::Esc | KeyCode::Char('q') => self.context_menu = None,
+            KeyCode::Enter | KeyCode::Char(' ') => {
+                let chosen = menu.chosen();
+                self.context_menu = None;
+                if let Some(key) = chosen {
+                    self.handle_key(key);
+                }
+            }
+            _ => {
+                self.context_menu = None;
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Mouse while the context menu is open. Returns true when consumed.
+    fn context_mouse(&mut self, mouse: &MouseEvent) -> bool {
+        if self.context_menu.is_none() {
+            return false;
+        }
+        let target = self.hit_map.hit_at(mouse.column, mouse.row).cloned();
         match mouse.kind {
             MouseEventKind::Moved => {
-                self.dirty = false;
+                if let (Some(HitTarget::ContextItem(index)), Some(menu)) =
+                    (&target, &mut self.context_menu)
+                    && menu.selected != *index
+                {
+                    menu.selected = *index;
+                    self.dirty = true;
+                }
+                true
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.dirty = true;
+                let chosen = match target {
+                    Some(HitTarget::ContextItem(index)) => self
+                        .context_menu
+                        .as_ref()
+                        .and_then(|menu| menu.items.get(index))
+                        .map(|item| item.key),
+                    _ => None,
+                };
+                self.context_menu = None;
+                if let Some(key) = chosen {
+                    self.handle_key(key);
+                }
+                true
+            }
+            MouseEventKind::Down(MouseButton::Right) => {
+                // A second right-click reopens the menu where it happened.
+                self.context_menu = None;
+                self.dirty = true;
+                false
+            }
+            MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+                if let Some(menu) = &mut self.context_menu {
+                    menu.move_by(if mouse.kind == MouseEventKind::ScrollDown { 1 } else { -1 });
+                }
+                self.dirty = true;
+                true
+            }
+            _ => true,
+        }
+    }
+
+    /// Right-click: select what is under the pointer, then offer its actions.
+    fn open_context_menu(&mut self, x: u16, y: u16) {
+        let target = self.hit_map.hit_at(x, y).cloned();
+        self.dirty = true;
+        let menu = match target {
+            Some(HitTarget::FeedPost(index)) => {
+                let vp = self.current_feed().map(|f| f.last_viewport).unwrap_or(1);
+                if let Some(feed) = self.current_feed_mut() {
+                    feed.selected = index.min(feed.posts.len().saturating_sub(1));
+                    feed.ensure_selected_visible(vp);
+                }
+                self.focus = Focus::Feed;
+                let post = self
+                    .current_feed()
+                    .and_then(|feed| feed.posts.get(feed.selected))
+                    .cloned();
+                match post {
+                    Some(post) => context::ContextMenu::for_post(
+                        x,
+                        y,
+                        &format!("r/{}", post.subreddit),
+                        post.preview_image().is_some(),
+                        self.library.is_bookmarked(&post.id),
+                        self.library.is_post_read(&post.id),
+                    ),
+                    None => context::ContextMenu::general(x, y),
+                }
+            }
+            Some(HitTarget::CommentRow(index)) => {
+                let vp = self
+                    .current_post()
+                    .map(|p| p.last_comments_viewport)
+                    .unwrap_or(1);
+                if let Some(post) = self.current_post_mut() {
+                    post.click_comment(index, vp);
+                }
+                self.focus = Focus::Comments;
+                context::ContextMenu::for_comment(x, y, "comment")
+            }
+            _ => context::ContextMenu::general(x, y),
+        };
+        self.context_menu = Some(menu);
+    }
+
+    /// Middle-click on a post opens it in the browser, like a link.
+    fn middle_click(&mut self, x: u16, y: u16) {
+        if let Some(HitTarget::FeedPost(index)) = self.hit_map.hit_at(x, y).cloned() {
+            if let Some(feed) = self.current_feed_mut() {
+                feed.selected = index.min(feed.posts.len().saturating_sub(1));
+            }
+            self.focus = Focus::Feed;
+            self.handle_key(KeyEvent::new(KeyCode::Char('o'), KeyModifiers::NONE));
+        }
+    }
+
+    pub fn handle_mouse(&mut self, mouse: MouseEvent) {
+        if self.context_mouse(&mouse) {
+            return;
+        }
+        match mouse.kind {
+            MouseEventKind::Down(MouseButton::Right) if self.modal.is_none() => {
+                self.open_context_menu(mouse.column, mouse.row);
+            }
+            MouseEventKind::Down(MouseButton::Middle) if self.modal.is_none() => {
+                self.middle_click(mouse.column, mouse.row);
+            }
+            MouseEventKind::Moved => {
+                let target = self.hit_map.hit_at(mouse.column, mouse.row).cloned();
+                let target = target.filter(|t| {
+                    !matches!(t, HitTarget::Pane(_) | HitTarget::ModalBody)
+                });
+                if target != self.hover {
+                    self.hover = target;
+                    self.dirty = true;
+                }
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 let direction: i32 = if matches!(mouse.kind, MouseEventKind::ScrollDown) {
@@ -4266,6 +4429,10 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.dirty = true;
                 let target = self.hit_map.hit_at(mouse.column, mouse.row).cloned();
+                if let Some(HitTarget::Key(key)) = target {
+                    self.handle_key(key);
+                    return;
+                }
                 if self.modal.is_some() {
                     self.handle_modal_click(target);
                     return;

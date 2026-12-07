@@ -30,6 +30,7 @@ pub struct Terminal {
     frames: u64,
     title: String,
     last_poll: Instant,
+    idle: std::time::Duration,
     clicks: ClickCounter,
     pending: VecDeque<Event>,
     pub capabilities: Capabilities,
@@ -65,6 +66,7 @@ impl Terminal {
             frames: 0,
             title: String::new(),
             last_poll: Instant::now(),
+            idle: std::time::Duration::ZERO,
             clicks: ClickCounter::default(),
             pending: VecDeque::new(),
             capabilities,
@@ -94,14 +96,24 @@ impl Terminal {
     /// Everything that happened since the last call, converted, with double
     /// clicks counted and resizes reported. Never blocks.
     pub fn poll_events(&mut self) -> Vec<Event> {
-        let waited = self.last_poll.elapsed();
+        // hqtui holds a lone ESC until no further byte has arrived for its
+        // escape timeout, measured by the time we pass in. That must be the
+        // time since input last arrived, not since the last poll, or a 60 Hz
+        // loop never lets Escape through until the next keystroke.
+        let elapsed = self.last_poll.elapsed();
         self.last_poll = std::time::Instant::now();
+        self.idle += elapsed;
+        let waited = self.idle;
         let mut out = Vec::new();
         if self.term.take_resize() {
             let size = self.size();
             out.push(Event::Resize(size.width, size.height));
         }
-        for event in self.term.poll_input(waited) {
+        let raw = self.term.poll_input(waited);
+        if !raw.is_empty() {
+            self.idle = std::time::Duration::ZERO;
+        }
+        for event in raw {
             match event {
                 InputEvent::Key(key) => {
                     if let Some(key) = input::key_from_hq(&key) {

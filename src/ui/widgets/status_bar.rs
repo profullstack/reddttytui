@@ -5,10 +5,13 @@ use crate::tui::{Line, Span};
 use crate::tui::Paragraph;
 
 use crate::app::modal::TextKind;
+use crate::app::hit::{HitMap, HitTarget};
 use crate::app::{Focus, Modal, View};
+use crate::tui::input::{KeyCode, KeyEvent, KeyModifiers};
 use crate::ui::theme::Theme;
 use crate::utils::text::width;
 
+#[allow(clippy::too_many_arguments)]
 pub fn render(
     frame: &mut Frame,
     area: Rect,
@@ -16,6 +19,8 @@ pub fn render(
     focus: Focus,
     modal: Option<&Modal>,
     theme: &Theme,
+    hit_map: &mut HitMap,
+    hover: Option<&HitTarget>,
 ) {
     if area.height == 0 || area.width == 0 {
         return;
@@ -209,21 +214,34 @@ pub fn render(
     }
 
     let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut x = area.x;
     for (index, (key, description)) in pairs.into_iter().enumerate() {
         if index > 0 {
             spans.push(Span::styled(" · ", Style::default().fg(theme.border)));
+            x = x.saturating_add(3);
         }
-        spans.push(Span::styled(
-            key.to_string(),
-            Style::default()
-                .fg(theme.accent)
-                .add_modifier(Modifier::BOLD),
-        ));
-        spans.push(Span::raw(" "));
-        spans.push(Span::styled(
-            description.to_string(),
-            Style::default().fg(theme.text_dim),
-        ));
+        let pair_width = (width(key) + 1 + width(description)) as u16;
+        let target = key_for_hint(key).map(HitTarget::Key);
+        let hovered = target.is_some() && target.as_ref() == hover;
+        let (key_style, desc_style) = if hovered {
+            (
+                Style::default().fg(theme.on_accent).bg(theme.accent).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.text).bg(theme.selected_bg),
+            )
+        } else {
+            (
+                Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                Style::default().fg(theme.text_dim),
+            )
+        };
+        spans.push(Span::styled(key.to_string(), key_style));
+        spans.push(Span::styled(" ", desc_style));
+        spans.push(Span::styled(description.to_string(), desc_style));
+        if let Some(target) = target {
+            let w = pair_width.min(area.right().saturating_sub(x));
+            hit_map.push(Rect::new(x, area.y, w, 1), target);
+        }
+        x = x.saturating_add(pair_width);
     }
     frame.render_widget(
         Paragraph::new(Line::from(spans))
@@ -232,6 +250,35 @@ pub fn render(
     );
 }
 
+/// The key a status-bar hint stands for, so clicking the hint presses it.
+/// `j/k` means `j`, `Esc/?` means `Esc`, `↵` means Enter.
+pub fn key_for_hint(hint: &str) -> Option<KeyEvent> {
+    let first = hint.split('/').next().unwrap_or(hint).trim();
+    let code = match first {
+        "Enter" | "↵" => KeyCode::Enter,
+        "Esc" => KeyCode::Esc,
+        "Tab" => KeyCode::Tab,
+        "→" => KeyCode::Right,
+        "←" => KeyCode::Left,
+        "PgUp" => KeyCode::PageUp,
+        "PgDn" => KeyCode::PageDown,
+        "Ctrl+U" => return Some(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+        "[ ]" | "[" => KeyCode::Char('['),
+        other => {
+            let mut chars = other.chars();
+            let c = chars.next()?;
+            if chars.next().is_some() {
+                return None;
+            }
+            KeyCode::Char(c)
+        }
+    };
+    let modifiers = match code {
+        KeyCode::Char(c) if c.is_uppercase() => KeyModifiers::SHIFT,
+        _ => KeyModifiers::NONE,
+    };
+    Some(KeyEvent::new(code, modifiers))
+}
 fn line_width(pairs: &[(&str, &str)]) -> usize {
     pairs
         .iter()

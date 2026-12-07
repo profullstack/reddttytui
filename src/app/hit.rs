@@ -1,4 +1,5 @@
 use crate::tui::Rect;
+use crate::tui::input::KeyEvent;
 
 use crate::models::{FeedSort, FeedSpec};
 
@@ -34,6 +35,10 @@ pub enum HitTarget {
     RetryMore,
     ConfirmYes,
     ConfirmNo,
+    /// A clickable hint or button that acts exactly like pressing its key.
+    Key(KeyEvent),
+    /// One row of the right-click menu.
+    ContextItem(usize),
 }
 
 #[derive(Clone, Debug)]

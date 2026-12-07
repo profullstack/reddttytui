@@ -315,6 +315,7 @@ async fn run_loop(
                     break;
                 }
                 for event in terminal.poll_events() {
+                    tracing::debug!(?event, "input");
                     match event {
                         Event::Key(key) => app.handle_event(AppEvent::Key(key)),
                         Event::Mouse(mouse) => app.handle_event(AppEvent::Mouse(mouse)),
@@ -331,7 +332,11 @@ async fn run_loop(
                         break;
                     }
                 }
+                // Tick decides dirtiness from animations alone; keep whatever
+                // input in this same pass already asked for.
+                let input_dirty = app.dirty;
                 app.handle_event(AppEvent::Tick);
+                app.dirty |= input_dirty;
             }
         }
         let title = reddttytui::utils::text::ellipsize(

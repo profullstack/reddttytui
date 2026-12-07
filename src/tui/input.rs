@@ -282,6 +282,22 @@ mod tests {
     }
 
     #[test]
+    fn sgr_mouse_bytes_become_clicks() {
+        let mut parser = hqtui::InputParser::new();
+        let events = parser.parse("\x1b[<2;61;19M\x1b[<2;61;19m\x1b[<0;5;7M");
+        let mice: Vec<MouseEvent> = events
+            .iter()
+            .filter_map(|e| match e {
+                hqtui::InputEvent::Mouse(m) => mouse_from_hq(m),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(mice[0].kind, MouseEventKind::Down(MouseButton::Right), "{events:?}");
+        assert_eq!((mice[0].column, mice[0].row), (60, 18));
+        assert_eq!(mice.last().unwrap().kind, MouseEventKind::Down(MouseButton::Left));
+    }
+
+    #[test]
     fn converts_named_and_printable_keys() {
         assert_eq!(key_from_hq(&hq("up", false, false)).unwrap().code, KeyCode::Up);
         assert_eq!(key_from_hq(&hq("escape", false, false)).unwrap().code, KeyCode::Esc);

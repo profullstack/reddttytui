@@ -35,6 +35,8 @@ impl App {
             hit_map: HitMap::default(),
             force_clear: false,
             last_click: None,
+            hover: None,
+            context_menu: None,
             revealed: HashSet::new(),
             next_view_id: 2,
             next_request_id: 1,
