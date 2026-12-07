@@ -1,0 +1,20 @@
+# systemd --user unit (the account has linger on, so it runs without a login).
+# Install: ~/.config/systemd/user/reddttytui-public.service
+[Unit]
+Description=ReddTTYtui public read-only web instance (reddttytui.pwa.pit.world)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/apps/reddttytui-public
+Environment=XDG_CONFIG_HOME=%h/apps/reddttytui-public/config
+Environment=XDG_CACHE_HOME=%h/apps/reddttytui-public/cache
+Environment=PATH=%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+# Refresh the footers (webring row + pit.world footer); keep the last good copy
+# if the network is down. The leading "-" means a failure never blocks start.
+ExecStartPre=-%h/apps/reddttytui-public/refresh-footer.sh
+ExecStart=%h/apps/reddttytui-public/reddttytui serve --public --host 127.0.0.1 --port 8821 --footer %h/apps/reddttytui-public/footer.html
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

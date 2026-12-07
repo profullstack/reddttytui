@@ -42,6 +42,18 @@ Press `?` inside the app for all keys, or see [`docs/KEYBINDINGS.md`](docs/KEYBI
 
 ![Catppuccin Mocha theme](assets/screenshots/theme-mocha.png)
 
+## Public web instance
+
+A read-only public instance runs at **https://reddttytui.pwa.pit.world**. It
+reads the open [Arctic Shift](https://arctic-shift.photon-reddit.com) archive of
+public Reddit posts (newest first; scores as archived) and has no sign-in on
+purpose: no visitor credential ever reaches the server. Run `reddttytui` on your
+own machine to read your own front page.
+
+Run your own: `reddttytui serve --public [--footer footer.html]`.
+`deploy/install-public.sh <tag> <ssh-host>` installs a release as a systemd
+user service (no root, no builds on the box).
+
 ## Install
 
 **Prebuilt binary** (Linux x86_64, macOS ARM64) from
