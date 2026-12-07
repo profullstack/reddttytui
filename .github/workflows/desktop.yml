@@ -1,0 +1,131 @@
+name: Desktop
+
+# Builds the Electron desktop app (desktop/) around the release binary and
+# uploads the installers as GitHub RELEASE assets (never Actions artifacts:
+# the org keeps artifacts for 1 day and bills storage).
+#   tag v*            -> assets on that tag's release
+#   workflow_dispatch -> assets on the given tag, or the rolling `desktop-latest` prerelease
+#   pull_request      -> build and test only, no upload
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach installers to (empty = desktop-latest prerelease)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CI: "true"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # No macOS runner is guaranteed on this org; never block on it.
+    continue-on-error: ${{ matrix.name == 'macOS' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux
+            dist: dist:linux
+            files: desktop/dist/*.AppImage desktop/dist/*.deb
+          - os: windows-latest
+            name: Windows
+            dist: dist:win
+            files: desktop/dist/*.exe
+          - os: macos-latest
+            name: macOS
+            dist: dist:mac
+            files: desktop/dist/*.dmg
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.os }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Build reddttytui (release)
+        run: cargo build --release --locked
+
+      - name: Set app version from tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        shell: bash
+        working-directory: desktop
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          npm pkg set version="${TAG#v}"
+
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+
+      - name: Test (spawn serve, parse port, /api/health)
+        working-directory: desktop
+        run: npm test
+
+      - name: Build installers
+        working-directory: desktop
+        run: npm run ${{ matrix.dist }}
+
+      - name: Smoke test packaged app (headless)
+        if: matrix.name == 'Linux'
+        working-directory: desktop
+        run: node scripts/smoke.js dist/linux-unpacked/reddttytui-desktop
+
+      - name: List installers
+        shell: bash
+        run: ls -la desktop/dist
+
+      - name: Upload installers to the GitHub release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.tag || '' }}"
+          PRERELEASE=""
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          elif [[ -z "$TAG" ]]; then
+            TAG="desktop-latest"
+            PRERELEASE="--prerelease"
+          fi
+          shopt -s nullglob
+          FILES=(${{ matrix.files }})
+          if (( ${#FILES[@]} == 0 )); then echo "no installers found"; exit 1; fi
+          # The Build workflow may be creating the same release; retry on races.
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber && exit 0
+            else
+              gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
+                --title "ReddTTYtui $TAG" --target "$GITHUB_SHA" $PRERELEASE \
+                --notes "Desktop installers for ReddTTYtui $TAG." && exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          exit 1

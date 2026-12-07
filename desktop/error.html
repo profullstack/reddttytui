@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>ReddTTYtui</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #05070a; color: #d8dee9; font: 15px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; }
+  main { width: min(760px, 92vw); }
+  h1 { color: #ff5c14; font-size: 20px; margin: 0 0 8px; }
+  pre { background: #0d1117; border: 1px solid #222a36; border-radius: 8px; padding: 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, monospace; color: #aab3c2; }
+  a.button { display: inline-block; background: #ff5c14; color: #05070a; font-weight: 600; text-decoration: none; padding: 8px 18px; border-radius: 6px; }
+  a.button:hover { filter: brightness(1.1); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ReddTTYtui could not run its local server</h1>
+  <p id="message"></p>
+  <pre id="tail">(no output)</pre>
+  <p><a class="button" href="reddttytui-desktop://restart">Restart</a></p>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.getElementById("message").textContent = q.get("message") || "The server stopped.";
+  const tail = q.get("tail");
+  if (tail) document.getElementById("tail").textContent = tail;
+</script>
+</body>
+</html>

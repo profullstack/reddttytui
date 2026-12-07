@@ -1,0 +1,105 @@
+{
+  "name": "reddttytui-desktop",
+  "productName": "ReddTTYtui",
+  "version": "0.2.0-beta.4",
+  "description": "ReddTTYtui desktop app: the reddttytui web UI in its own window",
+  "homepage": "https://github.com/profullstack/reddttytui",
+  "repository": "github:profullstack/reddttytui",
+  "license": "MIT",
+  "author": {
+    "name": "Profullstack",
+    "email": "riotcoder@profullstack.com"
+  },
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "icons": "node scripts/icons.js",
+    "prestart": "npm run icons",
+    "start": "electron .",
+    "smoke": "node scripts/smoke.js",
+    "test": "node --test test/*.test.js",
+    "build": "npm run icons && electron-builder --linux AppImage --publish never",
+    "dist:linux": "npm run icons && electron-builder --linux AppImage deb --publish never",
+    "dist:win": "npm run icons && electron-builder --win nsis --publish never",
+    "dist:mac": "npm run icons && electron-builder --mac dmg --arm64 --publish never"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.profullstack.reddttytui",
+    "productName": "ReddTTYtui",
+    "copyright": "Copyright © Profullstack",
+    "artifactName": "ReddTTYtui-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "server.js",
+      "error.html",
+      "loading.html",
+      "package.json",
+      "icons/*.png"
+    ],
+    "linux": {
+      "executableName": "reddttytui-desktop",
+      "icon": "icons/linux",
+      "category": "Network",
+      "synopsis": "Reddit reader",
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "extraResources": [
+        {
+          "from": "../target/release/reddttytui",
+          "to": "bin/reddttytui"
+        }
+      ],
+      "syncDesktopName": true
+    },
+    "deb": {
+      "afterInstall": "build/deb-after-install.sh"
+    },
+    "mac": {
+      "icon": "icons/icon.icns",
+      "category": "public.app-category.news",
+      "identity": null,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "../target/release/reddttytui",
+          "to": "bin/reddttytui"
+        }
+      ]
+    },
+    "win": {
+      "icon": "icons/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "extraResources": [
+        {
+          "from": "../target/release/reddttytui.exe",
+          "to": "bin/reddttytui.exe"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "desktopName": "reddttytui-desktop.desktop"
+}

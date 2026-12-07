@@ -184,6 +184,39 @@ For the server's own callback, register `http://127.0.0.1:8787/api/login/oauth/c
 on your app, or give the app's existing loopback redirect URI and the server
 listens on that port in the background.
 
+## Desktop app
+
+ReddTTYtui also ships as a desktop app (Electron) for Linux, Windows and macOS.
+It bundles the `reddttytui` binary, runs `reddttytui serve` on loopback and
+shows the web app in its own window, with a tray icon (Show / Reload / Quit).
+Links and the Reddit sign-in page open in your system browser; the OAuth
+redirect comes back to the local server, which finishes the login.
+
+Download the installer for your platform from the
+[releases page](https://github.com/profullstack/reddttytui/releases):
+
+| Platform | File | Install |
+|---|---|---|
+| Linux | `ReddTTYtui-<version>-linux-x86_64.AppImage` | `chmod +x` it and run it |
+| Linux (Debian/Ubuntu) | `ReddTTYtui-<version>-linux-amd64.deb` | `sudo apt install ./ReddTTYtui-*.deb`, then run `reddttytui-desktop` |
+| Windows | `ReddTTYtui-<version>-win-x64.exe` | run the installer |
+| macOS (Apple silicon) | `ReddTTYtui-<version>-mac-arm64.dmg` | drag to Applications; unsigned, so right-click > Open the first time |
+
+The app uses the same accounts and config as the CLI. On first run it listens
+on port 8787 (or any free port if that is taken) and keeps that port, so the
+OAuth redirect URI `http://127.0.0.1:<port>/api/login/oauth/callback` stays the
+same between launches. Ctrl/Cmd+R reloads; Ctrl/Cmd+Shift+R restarts the server.
+
+Run it from source (needs Rust and Node 20+):
+
+```bash
+cargo build --release
+cd desktop && npm install && npm start
+npm test            # spawns serve, parses the port, checks /api/health
+npm run build       # Linux AppImage in desktop/dist/
+npm run dist:linux  # AppImage + deb  (dist:win, dist:mac on those platforms)
+```
+
 ## License
 
 MIT
