@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use ratatui::Frame;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use crate::tui::Frame;
+use crate::tui::Buffer;
+use crate::tui::Rect;
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span};
+use crate::tui::{Block, Borders, Paragraph, Wrap};
 
 use crate::app::Focus;
 use crate::app::feed::FeedView;
@@ -147,8 +147,11 @@ pub fn render(
             let target = frame.buffer_mut();
             for row in 0..dest_height {
                 for column in 0..cards_area.width {
-                    target[(dest.x + column, dest.y + row)] =
-                        buffer[(column, source_y + row)].clone();
+                    target.copy_cell_from(
+                        (dest.x + column, dest.y + row).into(),
+                        &buffer,
+                        (column, source_y + row).into(),
+                    );
                 }
             }
         }
@@ -166,7 +169,7 @@ pub fn render(
             frame.render_widget(
                 Paragraph::new(format!("{spinner}  Loading more posts…"))
                     .style(Style::default().fg(theme.accent).bg(theme.bg))
-                    .alignment(ratatui::layout::Alignment::Center),
+                    .alignment(crate::tui::Alignment::Center),
                 Rect::new(cards_area.x, y, cards_area.width, 1),
             );
         }
@@ -198,7 +201,7 @@ pub fn render(
                             .bg(theme.bg)
                             .add_modifier(Modifier::BOLD),
                     )
-                    .alignment(ratatui::layout::Alignment::Center),
+                    .alignment(crate::tui::Alignment::Center),
                 Rect::new(cards_area.x, y, cards_area.width, 1),
             );
             hit_map.push(
@@ -267,7 +270,7 @@ fn render_feed_header(
         frame.render_widget(
             Paragraph::new(meta)
                 .style(Style::default().fg(theme.muted).bg(theme.bg))
-                .alignment(ratatui::layout::Alignment::Right),
+                .alignment(crate::tui::Alignment::Right),
             Rect::new(
                 area.right().saturating_sub(meta_width),
                 area.y,
@@ -414,7 +417,7 @@ fn render_feed_state(
         frame.render_widget(
             Paragraph::new(lines)
                 .style(theme.base())
-                .alignment(ratatui::layout::Alignment::Center),
+                .alignment(crate::tui::Alignment::Center),
             rect,
         );
         hit_map.push(Rect::new(rect.x, retry_y, rect.width, 1), HitTarget::Retry);
@@ -429,7 +432,7 @@ fn render_feed_state(
         frame.render_widget(
             Paragraph::new(format!("{spinner}  {label}"))
                 .style(Style::default().fg(theme.muted).bg(theme.bg))
-                .alignment(ratatui::layout::Alignment::Center),
+                .alignment(crate::tui::Alignment::Center),
             Rect::new(area.x, area.y + area.height / 2, area.width, 1),
         );
         return;
@@ -453,7 +456,7 @@ fn render_feed_state(
     frame.render_widget(
         Paragraph::new(lines)
             .style(theme.base())
-            .alignment(ratatui::layout::Alignment::Center),
+            .alignment(crate::tui::Alignment::Center),
         Rect::new(
             area.x,
             area.y + area.height.saturating_sub(height) / 2,

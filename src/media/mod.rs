@@ -1,9 +1,12 @@
 pub mod cache;
+mod diacritics;
 pub mod downloader;
 pub mod renderer;
+pub mod termimage;
 
 pub use cache::{ImageCache, ImageKey, ImageView};
 pub use renderer::{ImageManager, ImageStatus};
+pub use termimage::{Encoded, Image, ImageMode, TermImage};
 
 /// Detect iTerm2 independently of the image-protocol query. iTerm2 answers the
 /// Kitty capability probe, but its inline-image protocols are unreliable in a

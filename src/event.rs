@@ -1,8 +1,8 @@
 //! Events flowing into the UI. Every asynchronous result carries the view and
 //! request id it belongs to, so a late response can never corrupt a new screen.
 
-use crossterm::event::{KeyEvent, MouseEvent};
-use ratatui_image::protocol::Protocol;
+use crate::tui::input::{KeyEvent, MouseEvent};
+use crate::media::Encoded;
 
 use crate::error::ProviderError;
 use crate::media::ImageKey;
@@ -47,7 +47,7 @@ pub enum AppEvent {
     },
     ImageReady {
         key: ImageKey,
-        result: Result<Protocol, String>,
+        result: Result<Encoded, String>,
     },
     /// Result of an explicit, bounded source-health probe. It never mutates
     /// the active feed or navigation state.

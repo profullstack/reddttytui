@@ -1,5 +1,5 @@
 use lru::LruCache;
-use ratatui_image::protocol::Protocol;
+use super::termimage::TermImage;
 
 /// A cropped/zoomed view of an image. `zoom` is a percentage where 100 means
 /// the whole image fitted to the target; 200 shows half the width/height.
@@ -56,7 +56,7 @@ impl ImageKey {
 }
 
 pub struct CachedImage {
-    pub protocol: Protocol,
+    pub protocol: TermImage,
     estimated_bytes: usize,
 }
 
@@ -78,7 +78,7 @@ impl ImageCache {
         }
     }
 
-    pub fn get(&mut self, key: &ImageKey) -> Option<&Protocol> {
+    pub fn get(&mut self, key: &ImageKey) -> Option<&TermImage> {
         self.inner.get(key).map(|item| &item.protocol)
     }
 
@@ -86,7 +86,7 @@ impl ImageCache {
         self.inner.contains(key)
     }
 
-    pub fn insert(&mut self, key: ImageKey, protocol: Protocol) {
+    pub fn insert(&mut self, key: ImageKey, protocol: TermImage) {
         let estimated = estimate_bytes(key.width, key.height);
         if let Some(old) = self.inner.put(
             key,
@@ -142,16 +142,13 @@ fn estimate_bytes(width: u16, height: u16) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ratatui::layout::Size;
-    use ratatui_image::Resize;
-    use ratatui_image::picker::Picker;
+    use crate::tui::Size;
 
-    fn protocol() -> Protocol {
-        let picker = Picker::halfblocks();
+    fn protocol() -> TermImage {
         let img = image::DynamicImage::new_rgb8(16, 16);
-        picker
-            .new_protocol(img, Size::new(16, 8), Resize::Fit(None))
+        crate::media::termimage::encode(&img, Size::new(16, 8), crate::media::ImageMode::HalfBlocks)
             .unwrap()
+            .0
     }
 
     #[test]

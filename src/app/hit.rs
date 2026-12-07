@@ -1,4 +1,4 @@
-use ratatui::layout::Rect;
+use crate::tui::Rect;
 
 use crate::models::{FeedSort, FeedSpec};
 

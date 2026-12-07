@@ -420,7 +420,7 @@ fn normalize_migrated_user_agent(path: &Path) {
 
 fn normalize_legacy_user_agent(value: &str) -> String {
     value
-        .replace("THREADLINE", "REDDTTY")
+        .replace("THREADLINE", "REDDTTYTUI")
         .replace("Threadline", "ReddTTYtui")
         .replace("threadline", "reddttytui")
 }
@@ -821,7 +821,7 @@ impl Settings {
 
     /// Resolve Reddit credentials, preferring environment variables.
     ///
-    /// `REDDTTY_*` wins over the legacy `THREADLINE_*` names, which are kept
+    /// `REDDTTYTUI_*` wins over the legacy `REDDTTY_*` and `THREADLINE_*` names, which are kept
     /// only for migration compatibility. Values are never logged.
     pub fn reddit_credentials(&self) -> Option<RedditCredentials> {
         self.reddit_credentials_with(|key| std::env::var(key).ok())
@@ -835,7 +835,9 @@ impl Settings {
             return None;
         }
         let clean = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
-        clean(env(&format!("REDDTTY_{key}"))).or_else(|| clean(env(&format!("THREADLINE_{key}"))))
+        clean(env(&format!("REDDTTYTUI_{key}")))
+            .or_else(|| clean(env(&format!("REDDTTY_{key}"))))
+            .or_else(|| clean(env(&format!("THREADLINE_{key}"))))
     }
 
     fn reddit_credentials_with<F>(&self, env: F) -> Option<RedditCredentials>
@@ -1289,8 +1291,8 @@ theme = "light"
         let settings = Settings::default();
         let credentials = settings
             .reddit_credentials_with(|key| match key {
-                "REDDTTY_REDDIT_CLIENT_ID" => Some("new-id".into()),
-                "REDDTTY_REDDIT_CLIENT_SECRET" => Some("new-secret".into()),
+                "REDDTTYTUI_REDDIT_CLIENT_ID" => Some("new-id".into()),
+                "REDDTTYTUI_REDDIT_CLIENT_SECRET" => Some("new-secret".into()),
                 "THREADLINE_REDDIT_CLIENT_ID" => Some("old-id".into()),
                 "THREADLINE_REDDIT_CLIENT_SECRET" => Some("old-secret".into()),
                 "THREADLINE_REDDIT_USER_AGENT" => Some("threadline/old (contact: x)".into()),

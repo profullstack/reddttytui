@@ -12,9 +12,8 @@ name = "reddttytui"
 path = "src/main.rs"
 
 [dependencies]
-ratatui = "0.30.2"
-ratatui-image = { version = "11.1.0", default-features = false, features = ["crossterm"] }
-crossterm = "0.29.0"
+hqtui = { git = "https://github.com/profullstack/hqtui", rev = "ae9b1cf11da1fc1b85b1b54028872681418d1f2b" }
+base64 = "0.22"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "gzip", "query", "form"] }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use ratatui::text::Line;
+use crate::tui::Line;
 
 use crate::event::ViewId;
 use crate::models::{Comment, CommentSort, Post, Subreddit};

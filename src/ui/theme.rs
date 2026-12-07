@@ -1,6 +1,6 @@
 //! Central colour and style system. No widget should hard-code colours.
 
-use ratatui::style::{Color, Modifier, Style};
+use crate::tui::{Color, Modifier, Style};
 
 use crate::config::ThemeMode;
 use crate::utils::markdown::MdStyles;

@@ -6,11 +6,11 @@
 
 use std::io;
 
-use ratatui::DefaultTerminal;
-use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
+use reddttytui::tui::Terminal;
+use reddttytui::tui::{Alignment, Rect};
+use reddttytui::tui::{Modifier, Style};
+use reddttytui::tui::{Line, Span};
+use reddttytui::tui::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
 use reddttytui::config::{presets, validate_html_base};
 use reddttytui::ui::layout;
 use reddttytui::ui::theme::Theme;
@@ -31,7 +31,7 @@ enum Mode {
     },
 }
 
-pub fn run(terminal: &mut DefaultTerminal, no_color: bool) -> io::Result<Option<SetupChoice>> {
+pub fn run(terminal: &mut Terminal, no_color: bool) -> io::Result<Option<SetupChoice>> {
     let theme = if no_color {
         Theme::no_color()
     } else {
@@ -46,27 +46,27 @@ pub fn run(terminal: &mut DefaultTerminal, no_color: bool) -> io::Result<Option<
             Mode::Custom { value, error } => render_custom(frame, value, error.as_deref(), &theme),
             Mode::ConfirmCustom { url } => render_confirm_custom(frame, url, &theme),
         })?;
-        match crossterm::event::read()? {
-            crossterm::event::Event::Key(key)
-                if key.kind != crossterm::event::KeyEventKind::Release =>
+        match terminal.read()? {
+            reddttytui::tui::input::Event::Key(key)
+                if key.kind != reddttytui::tui::input::KeyEventKind::Release =>
             {
                 match &mut mode {
                     Mode::List => match key.code {
-                        crossterm::event::KeyCode::Char('j') | crossterm::event::KeyCode::Down => {
+                        reddttytui::tui::input::KeyCode::Char('j') | reddttytui::tui::input::KeyCode::Down => {
                             selected = (selected + 1).min(last);
                         }
-                        crossterm::event::KeyCode::Char('k') | crossterm::event::KeyCode::Up => {
+                        reddttytui::tui::input::KeyCode::Char('k') | reddttytui::tui::input::KeyCode::Up => {
                             selected = selected.saturating_sub(1);
                         }
-                        crossterm::event::KeyCode::PageDown => {
+                        reddttytui::tui::input::KeyCode::PageDown => {
                             selected = (selected + 3).min(last);
                         }
-                        crossterm::event::KeyCode::PageUp => {
+                        reddttytui::tui::input::KeyCode::PageUp => {
                             selected = selected.saturating_sub(3);
                         }
-                        crossterm::event::KeyCode::Home => selected = 0,
-                        crossterm::event::KeyCode::End => selected = last,
-                        crossterm::event::KeyCode::Enter => {
+                        reddttytui::tui::input::KeyCode::Home => selected = 0,
+                        reddttytui::tui::input::KeyCode::End => selected = last,
+                        reddttytui::tui::input::KeyCode::Enter => {
                             if let Some(preset) = presets::PRESETS.get(selected) {
                                 return Ok(Some(SetupChoice::Preset(preset.id)));
                             }
@@ -75,24 +75,24 @@ pub fn run(terminal: &mut DefaultTerminal, no_color: bool) -> io::Result<Option<
                                 error: None,
                             };
                         }
-                        crossterm::event::KeyCode::Esc | crossterm::event::KeyCode::Char('q') => {
+                        reddttytui::tui::input::KeyCode::Esc | reddttytui::tui::input::KeyCode::Char('q') => {
                             return Ok(None);
                         }
                         _ => {}
                     },
                     Mode::Custom { value, error } => match key.code {
-                        crossterm::event::KeyCode::Esc => mode = Mode::List,
-                        crossterm::event::KeyCode::Backspace => {
+                        reddttytui::tui::input::KeyCode::Esc => mode = Mode::List,
+                        reddttytui::tui::input::KeyCode::Backspace => {
                             value.pop();
                             *error = None;
                         }
-                        crossterm::event::KeyCode::Char(ch)
+                        reddttytui::tui::input::KeyCode::Char(ch)
                             if !ch.is_control() && value.chars().count() < 200 =>
                         {
                             value.push(ch);
                             *error = None;
                         }
-                        crossterm::event::KeyCode::Enter => {
+                        reddttytui::tui::input::KeyCode::Enter => {
                             let raw = value.trim();
                             let raw = if raw.starts_with("http://") || raw.starts_with("https://") {
                                 raw.to_string()
@@ -107,23 +107,23 @@ pub fn run(terminal: &mut DefaultTerminal, no_color: bool) -> io::Result<Option<
                         _ => {}
                     },
                     Mode::ConfirmCustom { url } => match key.code {
-                        crossterm::event::KeyCode::Esc => mode = Mode::List,
-                        crossterm::event::KeyCode::Enter
-                        | crossterm::event::KeyCode::Char('y')
-                        | crossterm::event::KeyCode::Char('Y') => {
+                        reddttytui::tui::input::KeyCode::Esc => mode = Mode::List,
+                        reddttytui::tui::input::KeyCode::Enter
+                        | reddttytui::tui::input::KeyCode::Char('y')
+                        | reddttytui::tui::input::KeyCode::Char('Y') => {
                             return Ok(Some(SetupChoice::CustomRedlib(url.clone())));
                         }
                         _ => {}
                     },
                 }
             }
-            crossterm::event::Event::Resize(_, _) => {}
+            reddttytui::tui::input::Event::Resize(_, _) => {}
             _ => {}
         }
     }
 }
 
-fn render_confirm_custom(frame: &mut ratatui::Frame, url: &str, theme: &Theme) {
+fn render_confirm_custom(frame: &mut reddttytui::tui::Frame, url: &str, theme: &Theme) {
     let area = frame.area();
     frame.render_widget(Block::default().style(theme.base()), area);
     let width = area.width.saturating_sub(4).min(78);
@@ -171,7 +171,7 @@ fn render_confirm_custom(frame: &mut ratatui::Frame, url: &str, theme: &Theme) {
     );
 }
 
-fn render_custom(frame: &mut ratatui::Frame, value: &str, error: Option<&str>, theme: &Theme) {
+fn render_custom(frame: &mut reddttytui::tui::Frame, value: &str, error: Option<&str>, theme: &Theme) {
     let area = frame.area();
     frame.render_widget(Block::default().style(theme.base()), area);
     let width = area.width.saturating_sub(4).min(78);
@@ -222,7 +222,7 @@ fn render_custom(frame: &mut ratatui::Frame, value: &str, error: Option<&str>, t
     );
 }
 
-fn render(frame: &mut ratatui::Frame, selected: usize, theme: &Theme) {
+fn render(frame: &mut reddttytui::tui::Frame, selected: usize, theme: &Theme) {
     let area = frame.area();
     frame.render_widget(Block::default().style(theme.base()), area);
     let width = area.width.saturating_sub(4).min(78);
@@ -335,20 +335,18 @@ fn render(frame: &mut ratatui::Frame, selected: usize, theme: &Theme) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
+    use reddttytui::tui::TestTerminal;
 
     fn screen_at(selected: usize, width: u16, height: u16) -> String {
-        let backend = TestBackend::new(width, height);
-        let mut terminal = Terminal::new(backend).unwrap();
+        let mut terminal = TestTerminal::new(width, height);
         terminal
             .draw(|frame| render(frame, selected, &Theme::dark()))
             .unwrap();
-        let buffer = terminal.backend().buffer();
+        let buffer = terminal.buffer();
         let mut out = String::new();
         for y in 0..buffer.area.height {
             for x in 0..buffer.area.width {
-                out.push_str(buffer[(x, y)].symbol());
+                out.push_str(buffer.cell((x, y)).unwrap().symbol());
             }
             out.push('\n');
         }

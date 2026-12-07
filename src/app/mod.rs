@@ -13,10 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crossterm::event::{
+use crate::tui::input::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::layout::Rect;
+use crate::tui::Rect;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::config::Settings;
@@ -4248,13 +4248,13 @@ impl App {
                         }))
                     );
                     if scrollable && !searching_bookmarks {
-                        self.handle_modal_key(crossterm::event::KeyEvent::new(
+                        self.handle_modal_key(crate::tui::input::KeyEvent::new(
                             if direction > 0 {
-                                crossterm::event::KeyCode::Char('j')
+                                crate::tui::input::KeyCode::Char('j')
                             } else {
-                                crossterm::event::KeyCode::Char('k')
+                                crate::tui::input::KeyCode::Char('k')
                             },
-                            crossterm::event::KeyModifiers::NONE,
+                            crate::tui::input::KeyModifiers::NONE,
                         ));
                         self.dirty = true;
                     }

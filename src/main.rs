@@ -6,13 +6,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use crossterm::cursor::Show;
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture, Event};
-use crossterm::execute;
-use crossterm::terminal::SetTitle;
-use ratatui_image::picker::cap_parser::QueryStdioOptions;
-use ratatui_image::picker::{Picker, ProtocolType};
 use reddttytui::app::App;
+use reddttytui::media::ImageMode;
+use reddttytui::tui::Terminal;
+use reddttytui::tui::input::Event;
 use reddttytui::cli::{Cli, ThemeArg};
 use reddttytui::config::{ImageProtocolSetting, ProviderKind, Settings, ThemeMode};
 use reddttytui::event::AppEvent;
@@ -20,7 +17,7 @@ use reddttytui::media::ImageManager;
 use reddttytui::models::{FeedSort, FeedSpec};
 use reddttytui::providers;
 use reddttytui::utils::text::normalize_subreddit;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
@@ -57,12 +54,12 @@ async fn run() -> Result<()> {
         && stdout().is_terminal();
     if first_run {
         install_panic_hook();
-        let mut terminal = ratatui::try_init().context("could not open the setup screen")?;
-        let selected = setup::run(
-            &mut terminal,
-            cli.no_color || std::env::var_os("NO_COLOR").is_some(),
-        );
-        let _ = ratatui::try_restore();
+        let no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some();
+        let mut terminal =
+            Terminal::new(false, no_color).context("could not open the setup screen")?;
+        let selected = setup::run(&mut terminal, no_color);
+        terminal.restore();
+        drop(terminal);
         std::thread::sleep(Duration::from_millis(40));
         match selected.context("could not read the setup screen input")? {
             Some(setup::SetupChoice::Preset(id)) => {
@@ -202,50 +199,49 @@ async fn run() -> Result<()> {
 
     let (tx, rx) = unbounded_channel();
     install_panic_hook();
-    let mut terminal = match ratatui::try_init() {
-        Ok(terminal) => terminal,
-        Err(error) => {
-            let _ = ratatui::try_restore();
-            return Err(error).context("could not initialise the terminal");
-        }
-    };
+    // hqtui enters raw mode and the alternate screen, turns on any-motion
+    // mouse tracking with SGR coordinates, bracketed paste and focus events,
+    // and restores all of it on drop, panic, SIGTERM and SIGHUP.
+    let mut terminal = Terminal::new(settings.ui.mouse_enabled, no_color)
+        .context("could not initialise the terminal")?;
 
-    // Install cleanup before anything else can fail. If enabling mouse capture
-    // fails, this guard still restores raw mode and the alternate screen.
-    let mut session = SessionGuard { mouse: false };
-    let mouse = settings.ui.mouse_enabled;
-    if mouse {
-        execute!(stdout(), EnableMouseCapture).context("could not enable mouse capture")?;
-        session.mouse = true;
-    }
-
-    // Give the user something to look at while the terminal image-protocol
-    // query runs. Some terminals take a couple of seconds to answer.
     terminal
         .draw(|frame| {
-            let block = ratatui::widgets::Paragraph::new(
-                "REDDTTY\n\nStarting…  querying terminal capabilities",
-            )
-            .alignment(ratatui::layout::Alignment::Center)
+            let block = reddttytui::tui::Paragraph::new(format!(
+                "{}  REDDTTYTUI\n\nStarting…",
+                hqtui::icon("rocket")
+            ))
+            .alignment(reddttytui::tui::Alignment::Center)
             .style(
-                ratatui::style::Style::default()
-                    .fg(ratatui::style::Color::Rgb(255, 92, 20))
-                    .add_modifier(ratatui::style::Modifier::BOLD),
+                reddttytui::tui::Style::default()
+                    .fg(reddttytui::tui::Color::Rgb(255, 92, 20))
+                    .add_modifier(reddttytui::tui::Modifier::BOLD),
             );
-            frame.render_widget(block, frame.area());
+            let area = frame.area();
+            let y = area.height / 2;
+            frame.render_widget(
+                block,
+                reddttytui::tui::Rect::new(0, y.saturating_sub(1), area.width, 3),
+            );
         })
         .context("could not draw the startup screen")?;
 
-    // The picker must query stdio before the input thread starts reading events.
-    let mut picker_notices = Vec::new();
-    let picker = make_picker(&settings, &mut picker_notices);
-    notices.extend(picker_notices);
-
-    let mut picker = picker;
-    picker.set_background_color(Some(image::Rgba(
-        reddttytui::ui::theme::Theme::background_rgba(settings.general.theme),
-    )));
-    let images = ImageManager::new(picker, &settings, tx.clone());
+    let capabilities = terminal.capabilities.clone();
+    let detected = ImageMode::detect(&capabilities.program, capabilities.tmux);
+    let mut image_notices = Vec::new();
+    match settings.images.protocol {
+        ImageProtocolSetting::Iterm2 | ImageProtocolSetting::Sixel => image_notices.push(format!(
+            "Image protocol {} draws over the cell grid and cannot survive redraws; using truecolor half-blocks.",
+            settings.images.protocol.label()
+        )),
+        ImageProtocolSetting::Kitty if detected == ImageMode::HalfBlocks => image_notices.push(
+            "Image protocol forced to kitty. If images do not appear, use protocol = \"auto\".".into(),
+        ),
+        _ => {}
+    }
+    tracing::info!(program = %capabilities.program, mode = detected.label(), "terminal detected");
+    notices.extend(image_notices);
+    let images = ImageManager::new(detected, &settings, tx.clone());
 
     let mut app = App::new(
         setup.provider,
@@ -267,10 +263,7 @@ async fn run() -> Result<()> {
     app.config_corrupt = config_corrupt;
     app.config_recovery = config_recovery;
 
-    start_input_thread(tx.clone()).context("could not start the terminal input thread")?;
-    start_ticker(tx.clone());
-
-    let initial_size = terminal.size().context("could not read terminal size")?;
+    let initial_size = terminal.size();
     app.set_size(initial_size.width, initial_size.height);
     app.prepare();
     terminal
@@ -278,50 +271,88 @@ async fn run() -> Result<()> {
         .context("could not draw the first frame")?;
     app.dirty = false;
 
+    let kitty = matches!(app.images.mode(), ImageMode::Kitty { .. });
+    let tmux = capabilities.tmux;
     run_loop(&mut terminal, &mut app, rx).await?;
 
     // Persist the final reading context, but never override an explicit config
     // recovery action.
     app.finalize_on_exit();
-    let _ = stdout().flush();
+    if kitty {
+        terminal.write_raw(&reddttytui::media::termimage::kitty_delete_all(tmux));
+    }
+    terminal.set_title("Terminal");
+    terminal.restore();
+    drop(terminal);
+    // Let the terminal process the alternate-screen switch before the shell
+    // writes its next prompt/output; multiplexers batch escape sequences.
+    std::thread::sleep(Duration::from_millis(40));
+    let _ = writeln!(stdout());
     Ok(())
 }
 
 async fn run_loop(
-    terminal: &mut ratatui::DefaultTerminal,
+    terminal: &mut Terminal,
     app: &mut App,
     mut rx: UnboundedReceiver<AppEvent>,
 ) -> Result<()> {
-    let mut last_title = String::new();
+    // 60 Hz: drain terminal input, advance animations, draw if anything
+    // changed. Async results (feeds, comments, images) arrive on `rx` and are
+    // folded in as they land.
+    let mut tick = tokio::time::interval(Duration::from_millis(16));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        let Some(event) = rx.recv().await else {
-            break;
-        };
-        app.handle_event(event);
+        tokio::select! {
+            event = rx.recv() => {
+                let Some(event) = event else { break };
+                app.handle_event(event);
+                while let Ok(event) = rx.try_recv() {
+                    app.handle_event(event);
+                }
+            }
+            _ = tick.tick() => {
+                if terminal.terminated() {
+                    break;
+                }
+                for event in terminal.poll_events() {
+                    match event {
+                        Event::Key(key) => app.handle_event(AppEvent::Key(key)),
+                        Event::Mouse(mouse) => app.handle_event(AppEvent::Mouse(mouse)),
+                        Event::Paste(text) => app.handle_event(AppEvent::Paste(text)),
+                        Event::Resize(w, h) => app.handle_event(AppEvent::Resize(w, h)),
+                        Event::FocusGained => {
+                            // Another program may have scribbled on the screen.
+                            terminal.clear();
+                            app.dirty = true;
+                        }
+                        Event::FocusLost => {}
+                    }
+                    if app.should_quit {
+                        break;
+                    }
+                }
+                app.handle_event(AppEvent::Tick);
+            }
+        }
         let title = reddttytui::utils::text::ellipsize(
             &reddttytui::utils::text::sanitize(&format!("ReddTTYtui — {}", app.breadcrumb())),
             120,
         );
-        if title != last_title {
-            let _ = execute!(stdout(), SetTitle(title.clone()));
-            last_title = title;
-        }
+        terminal.set_title(&title);
         if app.should_quit {
             break;
+        }
+        for upload in app.images.take_uploads() {
+            terminal.write_raw(&upload);
         }
         if !app.dirty {
             continue;
         }
-        let size = terminal.size().context("could not read terminal size")?;
         if app.force_clear {
-            // Terminal::clear() queries the cursor, which races with the input
-            // thread. resize() clears the viewport and resets the back buffer
-            // without reading from stdin.
-            terminal
-                .resize(ratatui::layout::Rect::new(0, 0, size.width, size.height))
-                .context("could not clear the terminal")?;
+            terminal.clear();
             app.force_clear = false;
         }
+        let size = terminal.size();
         app.set_size(size.width, size.height);
         app.prepare();
         terminal
@@ -334,166 +365,16 @@ async fn run_loop(
     // application already owns. It also reports failures as a toast, which is
     // harmless on the way out.
     app.persist();
-    terminal.show_cursor().ok();
     Ok(())
 }
 
-struct SessionGuard {
-    mouse: bool,
-}
-
-impl Drop for SessionGuard {
-    fn drop(&mut self) {
-        tracing::info!("restoring terminal");
-        if self.mouse {
-            let _ = execute!(stdout(), DisableMouseCapture);
-        }
-        let _ = execute!(stdout(), Show, SetTitle("Terminal"));
-        match ratatui::try_restore() {
-            Ok(()) => tracing::info!("terminal restored"),
-            Err(error) => tracing::error!(error = %error, "terminal restore failed"),
-        }
-        // Let the terminal process the alternate-screen switch before the
-        // shell writes its next prompt/output. This avoids lost output in
-        // multiplexers that batch escape sequences.
-        std::thread::sleep(Duration::from_millis(40));
-        let _ = writeln!(stdout());
-    }
-}
-
 fn install_panic_hook() {
+    // hqtui restores the terminal on panic; this only records the panic.
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = execute!(stdout(), DisableMouseCapture, Show);
         tracing::error!(panic = %info, "reddttytui panicked");
         previous(info);
     }));
-}
-
-fn in_multiplexer() -> bool {
-    std::env::var_os("TMUX").is_some()
-        || std::env::var("TERM")
-            .map(|term| term.starts_with("tmux") || term.starts_with("screen"))
-            .unwrap_or(false)
-}
-
-fn make_picker(settings: &Settings, notices: &mut Vec<String>) -> Picker {
-    if !settings.images.enabled || settings.images.protocol == ImageProtocolSetting::Disabled {
-        return Picker::halfblocks();
-    }
-
-    // In a multiplexer without verified graphics passthrough, the stdio probe
-    // only delays startup and can leave partial response bytes that swallow the
-    // first keypress. Halfblocks are the documented safe fallback; a user who
-    // has configured Kitty/Sixel passthrough can force the protocol.
-    if matches!(
-        settings.images.protocol,
-        ImageProtocolSetting::Auto | ImageProtocolSetting::Halfblocks
-    ) && in_multiplexer()
-    {
-        tracing::info!("multiplexer detected; using Unicode halfblocks without probing");
-        return Picker::halfblocks();
-    }
-
-    let options = QueryStdioOptions {
-        timeout: Duration::from_millis(300),
-        ..Default::default()
-    };
-    tracing::info!("probing terminal image capabilities");
-    let mut picker = match Picker::from_query_stdio_with_options(options) {
-        Ok(picker) => picker,
-        Err(error) => {
-            notices.push(format!(
-                "Could not query the terminal for image support ({error}); using Unicode halfblocks."
-            ));
-            Picker::halfblocks()
-        }
-    };
-
-    match settings.images.protocol {
-        ImageProtocolSetting::Auto => {
-            // iTerm2 answers the Kitty probe, but both Kitty placeholders and
-            // its inline-image path can be erased by full-screen Ratatui
-            // repaints. Half-blocks are the reliable default there; users can
-            // still force `iterm2`/`kitty` explicitly.
-            let term_program = std::env::var("TERM_PROGRAM").ok();
-            let lc_terminal = std::env::var("LC_TERMINAL").ok();
-            let iterm_session = std::env::var_os("ITERM_SESSION_ID").is_some();
-            if reddttytui::media::is_iterm2_terminal(
-                term_program.as_deref(),
-                lc_terminal.as_deref(),
-                iterm_session,
-            ) {
-                tracing::info!("iTerm2 detected; using Unicode half-blocks for reliable images");
-                picker.set_protocol_type(ProtocolType::Halfblocks);
-            }
-        }
-        ImageProtocolSetting::Kitty => picker.set_protocol_type(ProtocolType::Kitty),
-        ImageProtocolSetting::Iterm2 => picker.set_protocol_type(ProtocolType::Iterm2),
-        ImageProtocolSetting::Sixel => picker.set_protocol_type(ProtocolType::Sixel),
-        ImageProtocolSetting::Halfblocks => picker.set_protocol_type(ProtocolType::Halfblocks),
-        ImageProtocolSetting::Disabled => {}
-    }
-    tracing::info!(protocol = ?picker.protocol_type(), "terminal image capabilities probed");
-    if settings.images.protocol != ImageProtocolSetting::Auto {
-        notices.push(format!(
-            "Image protocol forced to {}. If rendering looks broken, use protocol = \"auto\".",
-            settings.images.protocol.label()
-        ));
-    }
-    picker
-}
-
-fn start_input_thread(tx: UnboundedSender<AppEvent>) -> std::io::Result<()> {
-    std::thread::Builder::new()
-        .name("reddttytui-input".into())
-        .spawn(move || {
-            loop {
-                match crossterm::event::read() {
-                    Ok(Event::Key(key)) => {
-                        if tx.send(AppEvent::Key(key)).is_err() {
-                            break;
-                        }
-                    }
-                    Ok(Event::Mouse(mouse)) => {
-                        if tx.send(AppEvent::Mouse(mouse)).is_err() {
-                            break;
-                        }
-                    }
-                    Ok(Event::Resize(width, height)) => {
-                        if tx.send(AppEvent::Resize(width, height)).is_err() {
-                            break;
-                        }
-                    }
-                    Ok(Event::Paste(text)) => {
-                        if tx.send(AppEvent::Paste(text)).is_err() {
-                            break;
-                        }
-                    }
-                    Ok(Event::FocusGained | Event::FocusLost) => {}
-                    Err(error) => {
-                        tracing::warn!(error = %error, "terminal event reader stopped");
-                        break;
-                    }
-                }
-            }
-        })
-        .map(|_| ())
-}
-
-fn start_ticker(tx: UnboundedSender<AppEvent>) {
-    tokio::spawn(async move {
-        // 60 Hz while animations are active; idle ticks are cheap and do not
-        // redraw because the app remains clean.
-        let mut interval = tokio::time::interval(Duration::from_millis(16));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            interval.tick().await;
-            if tx.send(AppEvent::Tick).is_err() {
-                break;
-            }
-        }
-    });
 }
 
 fn init_logging() {
@@ -591,52 +472,28 @@ fn print_diagnostics(
     );
     println!("secret values are never printed");
 
-    if settings.images.enabled && stdout().is_terminal() {
-        let options = QueryStdioOptions {
-            timeout: Duration::from_millis(500),
-            ..Default::default()
-        };
-        match Picker::from_query_stdio_with_options(options) {
-            Ok(picker) => {
-                let font = picker.font_size();
-                let detected = picker.protocol_type();
-                let term_program = std::env::var("TERM_PROGRAM").ok();
-                let lc_terminal = std::env::var("LC_TERMINAL").ok();
-                let iterm_session = std::env::var_os("ITERM_SESSION_ID").is_some();
-                let effective = if settings.images.protocol == ImageProtocolSetting::Auto
-                    && reddttytui::media::is_iterm2_terminal(
-                        term_program.as_deref(),
-                        lc_terminal.as_deref(),
-                        iterm_session,
-                    ) {
-                    ProtocolType::Halfblocks
-                } else {
-                    detected
-                };
-                if effective != detected {
-                    println!(
-                        "image protocol detected: {detected:?}; using {effective:?} (iTerm2 TUI fallback) (font {}x{} px, configured: {})",
-                        font.width,
-                        font.height,
-                        settings.images.protocol.label()
-                    );
-                } else {
-                    println!(
-                        "image protocol detected: {effective:?} (font {}x{} px, configured: {})",
-                        font.width,
-                        font.height,
-                        settings.images.protocol.label()
-                    );
-                }
-            }
-            Err(error) => println!("image protocol detection failed: {error}"),
-        }
-    } else {
-        println!(
-            "image protocol: not queried (images disabled or stdout is not a terminal); configured: {}",
-            settings.images.protocol.label()
-        );
-    }
+    let caps = hqtui::capabilities::detect_capabilities(&Default::default());
+    let mode = ImageMode::detect(&caps.program, caps.tmux);
+    println!(
+        "terminal (hqtui): program={} colors={} unicode={} mouse={} sync={} tmux={} ssh={}",
+        caps.program,
+        caps.colors.as_str(),
+        caps.unicode,
+        caps.mouse,
+        caps.synchronized_output,
+        caps.tmux,
+        caps.ssh
+    );
+    println!(
+        "images: enabled={} configured={} effective={}",
+        settings.images.enabled,
+        settings.images.protocol.label(),
+        reddttytui::media::renderer::mode_for(settings.images.protocol, mode).label()
+    );
+    println!(
+        "icons: {} (set NERD_FONT=1 if your terminal font has Nerd Font glyphs)",
+        format!("{:?}", hqtui::icons::icon_mode_in(&hqtui::capabilities::process_env())).to_lowercase()
+    );
 
     if !warnings.is_empty() {
         println!("config warnings:");

@@ -13,9 +13,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ratatui::Terminal;
-use ratatui::backend::TestBackend;
-use ratatui_image::picker::Picker;
+use reddttytui::tui::TestTerminal;
+use reddttytui::media::ImageMode;
 use reddttytui::app::post::PostView;
 use reddttytui::app::{App, Focus, View};
 use reddttytui::config::Settings;
@@ -138,7 +137,7 @@ fn app_with_feed(posts: Vec<Post>) -> App {
     settings.images.enabled = false;
     settings.general.show_sidebar = true;
     settings.ui.show_right_panel = true;
-    let images = ImageManager::new(Picker::halfblocks(), &settings, tx.clone());
+    let images = ImageManager::new(ImageMode::HalfBlocks, &settings, tx.clone());
     let provider = Arc::new(DemoProvider::new(&Settings::cache_dir()));
     let mut app = App::new(
         provider,
@@ -164,7 +163,7 @@ fn app_with_comments(post: Post, comments: Vec<Comment>) -> App {
     let (tx, _rx) = unbounded_channel();
     let mut settings = Settings::default();
     settings.images.enabled = false;
-    let images = ImageManager::new(Picker::halfblocks(), &settings, tx.clone());
+    let images = ImageManager::new(ImageMode::HalfBlocks, &settings, tx.clone());
     let provider = Arc::new(DemoProvider::new(&Settings::cache_dir()));
     let mut app = App::new(
         provider,
@@ -186,7 +185,7 @@ fn app_with_comments(post: Post, comments: Vec<Comment>) -> App {
     app
 }
 
-fn draw_once(app: &mut App, terminal: &mut Terminal<TestBackend>) -> Duration {
+fn draw_once(app: &mut App, terminal: &mut TestTerminal) -> Duration {
     let start = Instant::now();
     app.prepare();
     terminal.draw(|frame| ui::render(frame, app)).unwrap();
@@ -195,20 +194,20 @@ fn draw_once(app: &mut App, terminal: &mut Terminal<TestBackend>) -> Duration {
 
 fn feed_bench() {
     let mut app = app_with_feed((0..POSTS).map(post).collect());
-    let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
+    let mut terminal = TestTerminal::new(W, H);
     let first = draw_once(&mut app, &mut terminal);
     let mut frame_times = Vec::with_capacity(FRAMES);
     let mut input_times = Vec::with_capacity(FRAMES);
     for i in 0..FRAMES {
         let key = if i % 2 == 0 {
-            crossterm::event::KeyCode::Char('j')
+            reddttytui::tui::input::KeyCode::Char('j')
         } else {
-            crossterm::event::KeyCode::Char('k')
+            reddttytui::tui::input::KeyCode::Char('k')
         };
         let start = Instant::now();
-        app.handle_key(crossterm::event::KeyEvent::new(
+        app.handle_key(reddttytui::tui::input::KeyEvent::new(
             key,
-            crossterm::event::KeyModifiers::NONE,
+            reddttytui::tui::input::KeyModifiers::NONE,
         ));
         let input_elapsed = start.elapsed();
         input_times.push(input_elapsed);
@@ -229,18 +228,18 @@ fn comments_bench() {
     let post = post(0);
     let comments = nested_comments();
     let mut app = app_with_comments(post, comments);
-    let mut terminal = Terminal::new(TestBackend::new(W, H)).unwrap();
+    let mut terminal = TestTerminal::new(W, H);
     let first = draw_once(&mut app, &mut terminal);
     let mut frame_times = Vec::with_capacity(400);
     for i in 0..400 {
         let key = if i % 2 == 0 {
-            crossterm::event::KeyCode::Char('j')
+            reddttytui::tui::input::KeyCode::Char('j')
         } else {
-            crossterm::event::KeyCode::Char('k')
+            reddttytui::tui::input::KeyCode::Char('k')
         };
-        app.handle_key(crossterm::event::KeyEvent::new(
+        app.handle_key(reddttytui::tui::input::KeyEvent::new(
             key,
-            crossterm::event::KeyModifiers::NONE,
+            reddttytui::tui::input::KeyModifiers::NONE,
         ));
         app.prepare();
         let start = Instant::now();
@@ -252,9 +251,9 @@ fn comments_bench() {
     let mut toggle_times = Vec::with_capacity(60);
     for _ in 0..60 {
         let start = Instant::now();
-        app.handle_key(crossterm::event::KeyEvent::new(
-            crossterm::event::KeyCode::Char('c'),
-            crossterm::event::KeyModifiers::NONE,
+        app.handle_key(reddttytui::tui::input::KeyEvent::new(
+            reddttytui::tui::input::KeyCode::Char('c'),
+            reddttytui::tui::input::KeyModifiers::NONE,
         ));
         app.prepare();
         terminal.draw(|frame| ui::render(frame, &mut app)).unwrap();
@@ -275,7 +274,7 @@ async fn images_bench() {
     settings.images.max_cache_mb = 128;
     settings.images.max_download_mb = 10;
     let (tx, mut rx) = unbounded_channel();
-    let mut images = ImageManager::new(Picker::halfblocks(), &settings, tx);
+    let mut images = ImageManager::new(ImageMode::HalfBlocks, &settings, tx);
 
     let root = Settings::cache_dir().join(format!("stress-images-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

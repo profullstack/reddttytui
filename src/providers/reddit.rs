@@ -100,7 +100,7 @@ impl RedditProvider {
     pub fn new(config: RedditConfig) -> Result<Self, ProviderError> {
         if config.client_id.trim().is_empty() || config.client_secret.trim().is_empty() {
             return Err(ProviderError::AuthRequired(
-                "Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, or add them to the config file.".into(),
+                "Set REDDTTYTUI_REDDIT_CLIENT_ID and REDDTTYTUI_REDDIT_CLIENT_SECRET, or add them to the config file.".into(),
             ));
         }
         if !config.user_agent.to_ascii_lowercase().contains("reddttytui") {

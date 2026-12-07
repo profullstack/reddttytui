@@ -1,8 +1,8 @@
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Paragraph};
+use crate::tui::Frame;
+use crate::tui::Rect;
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span};
+use crate::tui::{Block, Borders, Paragraph};
 
 use crate::app::Focus;
 use crate::app::hit::{HitMap, HitTarget, Pane};

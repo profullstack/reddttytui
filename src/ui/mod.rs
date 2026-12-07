@@ -3,8 +3,8 @@ pub mod screens;
 pub mod theme;
 pub mod widgets;
 
-use ratatui::Frame;
-use ratatui::widgets::Block;
+use crate::tui::Frame;
+use crate::tui::Block;
 
 use crate::app::{App, View};
 use crate::ui::theme::Theme;
@@ -20,9 +20,9 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     if frame.area().width < 16 || frame.area().height < 5 {
         frame.render_widget(Block::default().style(theme.base()), frame.area());
         frame.render_widget(
-            ratatui::widgets::Paragraph::new("Terminal too small — resize to at least 16×5.")
+            crate::tui::Paragraph::new("Terminal too small — resize to at least 16×5.")
                 .style(theme.base())
-                .alignment(ratatui::layout::Alignment::Center),
+                .alignment(crate::tui::Alignment::Center),
             frame.area(),
         );
         return;
@@ -137,9 +137,9 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     if let Some(modal) = &app.modal {
         // Keep the top bar and status hints, but remove the noisy feed behind
         // the modal. Search/help/sort then read as a single focused surface.
-        frame.render_widget(ratatui::widgets::Clear, root.body);
+        frame.render_widget(crate::tui::Clear, root.body);
         frame.render_widget(
-            ratatui::widgets::Block::default().style(theme.base()),
+            crate::tui::Block::default().style(theme.base()),
             root.body,
         );
         screens::overlays::render_modal(

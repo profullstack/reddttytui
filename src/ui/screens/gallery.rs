@@ -1,8 +1,8 @@
-use ratatui::Frame;
-use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use crate::tui::Frame;
+use crate::tui::{Alignment, Rect};
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span};
+use crate::tui::Paragraph;
 
 use crate::app::gallery::GalleryView;
 use crate::app::hit::{HitMap, HitTarget, Pane};
@@ -112,7 +112,7 @@ pub fn render(
                 let x = target.x + target.width.saturating_sub(w) / 2;
                 let y = target.y + target.height.saturating_sub(h) / 2;
                 frame.render_widget(
-                    ratatui_image::Image::new(protocol).allow_clipping(true),
+                    crate::media::Image::new(protocol).allow_clipping(true),
                     Rect::new(x, y, w, h),
                 );
             }
@@ -220,7 +220,7 @@ fn render_thumbnails(
                     let h = size.height.min(cell.image.height);
                     if w > 0 && h > 0 {
                         frame.render_widget(
-                            ratatui_image::Image::new(protocol).allow_clipping(true),
+                            crate::media::Image::new(protocol).allow_clipping(true),
                             Rect::new(
                                 cell.image.x + cell.image.width.saturating_sub(w) / 2,
                                 cell.image.y + cell.image.height.saturating_sub(h) / 2,

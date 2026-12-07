@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
+use crate::tui::Frame;
+use crate::tui::Rect;
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span, Text};
+use crate::tui::{Block, Borders, Paragraph, Wrap};
 
 use crate::app::Focus;
 use crate::app::hit::{HitMap, HitTarget, Pane};
@@ -160,7 +160,7 @@ pub fn render(
                 frame.render_widget(
                     Paragraph::new(sort_label)
                         .style(Style::default().fg(theme.info).bg(theme.bg))
-                        .alignment(ratatui::layout::Alignment::Right),
+                        .alignment(crate::tui::Alignment::Right),
                     sort_rect,
                 );
                 hit_map.push(sort_rect, HitTarget::CommentSort);
@@ -177,7 +177,7 @@ pub fn render(
             frame.render_widget(
                 Paragraph::new("Comments are unavailable for removed posts.")
                     .style(Style::default().fg(theme.muted).bg(theme.bg))
-                    .alignment(ratatui::layout::Alignment::Center),
+                    .alignment(crate::tui::Alignment::Center),
                 rects.comments_list,
             );
         } else {
@@ -472,7 +472,7 @@ fn render_post_image(
     frame.render_widget(
         Paragraph::new(" ".repeat(area.width as usize))
             .style(Style::default().bg(theme.surface_alt))
-            .wrap(ratatui::widgets::Wrap { trim: false }),
+            .wrap(crate::tui::Wrap { trim: false }),
         area,
     );
     hit_map.push(area, HitTarget::OpenImage);
@@ -482,7 +482,7 @@ fn render_post_image(
     if !images.enabled() {
         frame.render_widget(
             Paragraph::new("images disabled")
-                .alignment(ratatui::layout::Alignment::Center)
+                .alignment(crate::tui::Alignment::Center)
                 .style(Style::default().fg(theme.muted).bg(theme.surface_alt)),
             area,
         );
@@ -496,7 +496,7 @@ fn render_post_image(
             let x = area.x + area.width.saturating_sub(w) / 2;
             let y = area.y + area.height.saturating_sub(h) / 2;
             frame.render_widget(
-                ratatui_image::Image::new(protocol).allow_clipping(true),
+                crate::media::Image::new(protocol).allow_clipping(true),
                 Rect::new(x, y, w, h),
             );
             if post.has_gallery() {
@@ -504,7 +504,7 @@ fn render_post_image(
                 frame.render_widget(
                     Paragraph::new(label)
                         .style(Style::default().fg(theme.on_accent).bg(theme.accent))
-                        .alignment(ratatui::layout::Alignment::Right),
+                        .alignment(crate::tui::Alignment::Right),
                     Rect::new(
                         area.right().saturating_sub(28),
                         area.bottom().saturating_sub(1),
@@ -520,7 +520,7 @@ fn render_post_image(
                     "{}  loading image…   ·   v to open viewer",
                     crate::ui::spinner_char(spinner_index)
                 ))
-                .alignment(ratatui::layout::Alignment::Center)
+                .alignment(crate::tui::Alignment::Center)
                 .style(Style::default().fg(theme.muted).bg(theme.surface_alt)),
                 area,
             );
@@ -534,7 +534,7 @@ fn render_post_image(
                         area.width.saturating_sub(25) as usize
                     )
                 ))
-                .alignment(ratatui::layout::Alignment::Center)
+                .alignment(crate::tui::Alignment::Center)
                 .style(Style::default().fg(theme.danger).bg(theme.surface_alt)),
                 area,
             );
@@ -542,7 +542,7 @@ fn render_post_image(
         ImageStatus::Disabled => {
             frame.render_widget(
                 Paragraph::new("images unavailable")
-                    .alignment(ratatui::layout::Alignment::Center)
+                    .alignment(crate::tui::Alignment::Center)
                     .style(Style::default().fg(theme.muted).bg(theme.surface_alt)),
                 area,
             );
@@ -602,7 +602,7 @@ fn render_body(
         frame.render_widget(
             Paragraph::new(ellipsize(&indicator, area.width as usize))
                 .style(Style::default().fg(theme.muted).bg(theme.bg))
-                .alignment(ratatui::layout::Alignment::Right),
+                .alignment(crate::tui::Alignment::Right),
             Rect::new(area.x, area.bottom().saturating_sub(1), area.width, 1),
         );
     }

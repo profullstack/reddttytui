@@ -1,7 +1,7 @@
 //! Responsive layout math. This module contains no widget rendering so the
 //! same rectangles can drive both drawing and hit-testing.
 
-use ratatui::layout::{Constraint, Layout, Rect};
+use crate::tui::{Constraint, Layout, Rect};
 
 use crate::config::Settings;
 

@@ -117,7 +117,7 @@ fn reddit_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
             "Reddit OAuth",
             "REDDIT",
             ProviderError::AuthRequired(
-                "No Reddit OAuth credentials are configured. Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, or choose another provider."
+                "No Reddit OAuth credentials are configured. Set REDDTTYTUI_REDDIT_CLIENT_ID and REDDTTYTUI_REDDIT_CLIENT_SECRET, or choose another provider."
                     .into(),
             ),
             notices,

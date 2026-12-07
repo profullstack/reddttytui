@@ -1,8 +1,8 @@
-use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use crate::tui::Frame;
+use crate::tui::{Constraint, Layout, Rect};
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span};
+use crate::tui::Paragraph;
 
 use crate::ui::theme::Theme;
 use crate::utils::text::{ellipsize, width};
@@ -76,7 +76,7 @@ pub fn render(
     };
 
     let brand = Span::styled(
-        " REDDTTY ",
+        " REDDTTYTUI ",
         Style::default()
             .fg(theme.on_accent)
             .bg(theme.accent)
@@ -134,7 +134,7 @@ pub fn render(
         frame.render_widget(
             Paragraph::new(Line::from(spans))
                 .style(theme.surface_alt_style())
-                .alignment(ratatui::layout::Alignment::Right),
+                .alignment(crate::tui::Alignment::Right),
             right_area,
         );
     }

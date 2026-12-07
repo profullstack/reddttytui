@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
 
-use ratatui::Frame;
-use ratatui::layout::{Alignment, Rect};
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
+use crate::tui::Frame;
+use crate::tui::{Alignment, Rect};
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span};
+use crate::tui::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
 
 use crate::app::health::{SourceHealth, format_age, format_duration};
 use crate::app::help::{HelpModal, columns_for_width, modal_height};
@@ -230,7 +230,7 @@ fn shortcut_line(
     desc: &str,
     theme: &Theme,
     width: usize,
-    bg: ratatui::style::Color,
+    bg: crate::tui::Color,
 ) -> Line<'static> {
     let key = ellipsize(key, 12);
     let desc = ellipsize(desc, width.saturating_sub(12));
@@ -1630,7 +1630,7 @@ fn render_text(
         Rect::new(inner.x, inner.y, inner.width, 1),
     );
     let cursor_x = inner.x + width(label) as u16 + width(prefix) as u16 + width(value) as u16;
-    frame.set_cursor_position(ratatui::layout::Position::new(
+    frame.set_cursor_position(crate::tui::Position::new(
         cursor_x.min(inner.right().saturating_sub(1)),
         inner.y,
     ));

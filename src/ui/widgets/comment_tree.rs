@@ -1,8 +1,8 @@
-use ratatui::Frame;
-use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
-use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::Paragraph;
+use crate::tui::Frame;
+use crate::tui::Rect;
+use crate::tui::{Modifier, Style};
+use crate::tui::{Line, Span, Text};
+use crate::tui::Paragraph;
 
 use crate::app::Focus;
 use crate::app::hit::{HitMap, HitTarget, Pane};
@@ -39,7 +39,7 @@ pub fn render(
         frame.render_widget(
             Paragraph::new("Comments hidden until the post is revealed (press x).")
                 .style(Style::default().fg(theme.warning).bg(theme.bg))
-                .alignment(ratatui::layout::Alignment::Center),
+                .alignment(crate::tui::Alignment::Center),
             area,
         );
         return;
@@ -80,7 +80,7 @@ pub fn render(
         frame.render_widget(
             Paragraph::new(text)
                 .style(style.bg(theme.bg))
-                .alignment(ratatui::layout::Alignment::Center),
+                .alignment(crate::tui::Alignment::Center),
             Rect::new(area.x, text_y, area.width, text_height),
         );
         if post.comments_error.is_some() {
@@ -99,7 +99,7 @@ pub fn render(
                                 .bg(theme.accent)
                                 .add_modifier(Modifier::BOLD),
                         )
-                        .alignment(ratatui::layout::Alignment::Center),
+                        .alignment(crate::tui::Alignment::Center),
                     retry,
                 );
                 hit_map.push(retry, HitTarget::Retry);
@@ -269,8 +269,8 @@ pub fn render(
         if selected {
             let buf = frame.buffer_mut();
             for line in 0..visible_height {
-                if let Some(cell) =
-                    buf.cell_mut(ratatui::layout::Position::new(area.x, start_y + line))
+                if let Some(mut cell) =
+                    buf.cell_mut(crate::tui::Position::new(area.x, start_y + line))
                 {
                     cell.set_symbol("▌")
                         .set_fg(theme.accent)

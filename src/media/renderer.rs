@@ -5,10 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use ratatui::layout::Size;
-use ratatui_image::picker::{Picker, ProtocolType};
-use ratatui_image::protocol::Protocol;
-use ratatui_image::{FilterType, Resize};
+use super::termimage::{self, Encoded, ImageMode, TermImage};
 use tokio::sync::Semaphore;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -22,12 +19,13 @@ pub enum ImageStatus<'a> {
     Disabled,
     NotRequested,
     Loading,
-    Ready(&'a Protocol),
+    Ready(&'a TermImage),
     Failed(&'a str),
 }
 
 pub struct ImageManager {
-    picker: Picker,
+    mode: ImageMode,
+    uploads: Vec<String>,
     cache: ImageCache,
     pending: HashSet<ImageKey>,
     failures: HashMap<ImageKey, String>,
@@ -35,7 +33,7 @@ pub struct ImageManager {
     http: reqwest::Client,
     enabled: bool,
     client_ok: bool,
-    auto_protocol: ProtocolType,
+    auto_mode: ImageMode,
     max_bytes: usize,
     local_root: Option<PathBuf>,
     source_cache: Arc<Mutex<SourceCache>>,
@@ -44,7 +42,7 @@ pub struct ImageManager {
 }
 
 impl ImageManager {
-    pub fn new(picker: Picker, settings: &Settings, tx: UnboundedSender<AppEvent>) -> Self {
+    pub fn new(auto_mode: ImageMode, settings: &Settings, tx: UnboundedSender<AppEvent>) -> Self {
         let enabled =
             settings.images.enabled && settings.images.protocol != ImageProtocolSetting::Disabled;
         let built = reqwest::Client::builder()
@@ -69,10 +67,11 @@ impl ImageManager {
             }
         };
         let enabled = enabled && client_ok;
-        let auto_protocol = picker.protocol_type();
-        let protocol_label = format!("{:?}", picker.protocol_type());
+        let mode = mode_for(settings.images.protocol, auto_mode);
+        let protocol_label = mode.label().to_string();
         Self {
-            picker,
+            mode,
+            uploads: Vec::new(),
             cache: ImageCache::new((settings.images.max_cache_mb as usize) * 1024 * 1024),
             pending: HashSet::new(),
             failures: HashMap::new(),
@@ -80,7 +79,7 @@ impl ImageManager {
             http,
             enabled,
             client_ok,
-            auto_protocol,
+            auto_mode,
             max_bytes: (settings.images.max_download_mb as usize) * 1024 * 1024,
             local_root: Some(Settings::cache_dir()),
             source_cache: Arc::new(Mutex::new(SourceCache::new(64 * 1024 * 1024))),
@@ -92,7 +91,7 @@ impl ImageManager {
     #[cfg(test)]
     pub fn disabled(tx: UnboundedSender<AppEvent>) -> Self {
         let settings = Settings::default();
-        let mut manager = Self::new(Picker::halfblocks(), &settings, tx);
+        let mut manager = Self::new(ImageMode::HalfBlocks, &settings, tx);
         manager.enabled = false;
         manager
     }
@@ -108,22 +107,16 @@ impl ImageManager {
         setting: ImageProtocolSetting,
         images_enabled: bool,
     ) -> Result<(), String> {
-        let protocol = match setting {
-            ImageProtocolSetting::Auto => self.auto_protocol,
-            ImageProtocolSetting::Kitty => ProtocolType::Kitty,
-            ImageProtocolSetting::Iterm2 => ProtocolType::Iterm2,
-            ImageProtocolSetting::Sixel => ProtocolType::Sixel,
-            ImageProtocolSetting::Halfblocks => ProtocolType::Halfblocks,
-            ImageProtocolSetting::Disabled => {
-                self.enabled = false;
-                self.cache.clear();
-                self.pending.clear();
-                self.failures.clear();
-                self.protocol_label = "Disabled".into();
-                return Ok(());
-            }
-        };
-        self.picker.set_protocol_type(protocol);
+        if setting == ImageProtocolSetting::Disabled {
+            self.enabled = false;
+            self.cache.clear();
+            self.pending.clear();
+            self.failures.clear();
+            self.protocol_label = "Disabled".into();
+            return Ok(());
+        }
+        let mode = mode_for(setting, self.auto_mode);
+        self.mode = mode;
         self.cache.clear();
         self.pending.clear();
         self.failures.clear();
@@ -131,7 +124,7 @@ impl ImageManager {
         if !images_enabled {
             self.protocol_label = "Disabled".into();
         } else {
-            self.protocol_label = format!("{protocol:?}");
+            self.protocol_label = mode.label().to_string();
         }
         Ok(())
     }
@@ -141,7 +134,7 @@ impl ImageManager {
     }
 
     pub fn auto_protocol_label(&self) -> String {
-        format!("{:?}", self.auto_protocol)
+        self.auto_mode.label().to_string()
     }
 
     pub fn pending_count(&self) -> usize {
@@ -158,6 +151,16 @@ impl ImageManager {
 
     pub fn cache_used_bytes(&self) -> usize {
         self.cache.used_bytes()
+    }
+
+    /// Image uploads (Kitty mode) that must reach the terminal before the next
+    /// frame references them.
+    pub fn take_uploads(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.uploads)
+    }
+
+    pub fn mode(&self) -> ImageMode {
+        self.mode
     }
 
     pub fn clear_failures(&mut self) {
@@ -197,7 +200,7 @@ impl ImageManager {
         }
         self.pending.insert(key.clone());
 
-        let picker = self.picker.clone();
+        let mode = self.mode;
         let http = self.http.clone();
         let tx = self.tx.clone();
         let limiter = self.limiter.clone();
@@ -233,7 +236,7 @@ impl ImageManager {
             let result = match bytes {
                 Ok(bytes) => {
                     match tokio::task::spawn_blocking(move || {
-                        decode_and_encode(&picker, bytes.as_slice(), width, height, view)
+                        decode_and_encode(&mode, bytes.as_slice(), width, height, view)
                     })
                     .await
                     {
@@ -274,16 +277,19 @@ impl ImageManager {
         ImageStatus::NotRequested
     }
 
-    pub fn on_result(&mut self, key: ImageKey, result: Result<Protocol, String>) {
+    pub fn on_result(&mut self, key: ImageKey, result: Result<Encoded, String>) {
         // A protocol switch clears pending work; late results from the previous
         // protocol must not enter the new cache.
         if !self.pending.remove(&key) {
             return;
         }
         match result {
-            Ok(protocol) => {
+            Ok(encoded) => {
                 self.failures.remove(&key);
-                self.cache.insert(key, protocol);
+                if let Some(upload) = encoded.upload {
+                    self.uploads.push(upload);
+                }
+                self.cache.insert(key, encoded.image);
             }
             Err(error) => {
                 if self.failures.len() > 256 {
@@ -292,6 +298,23 @@ impl ImageManager {
                 self.failures.insert(key, error);
             }
         }
+    }
+}
+
+/// What a configured protocol means for the terminal we detected. Kitty's
+/// placeholders are the only out-of-band protocol cells can carry; iTerm2 and
+/// Sixel paint over the grid and cannot survive a diffing redraw, so they fall
+/// back to truecolor half-blocks.
+pub fn mode_for(setting: ImageProtocolSetting, detected: ImageMode) -> ImageMode {
+    match setting {
+        ImageProtocolSetting::Auto | ImageProtocolSetting::Disabled => detected,
+        ImageProtocolSetting::Kitty => match detected {
+            ImageMode::Kitty { tmux } => ImageMode::Kitty { tmux },
+            ImageMode::HalfBlocks => ImageMode::Kitty { tmux: std::env::var_os("TMUX").is_some() },
+        },
+        ImageProtocolSetting::Iterm2
+        | ImageProtocolSetting::Sixel
+        | ImageProtocolSetting::Halfblocks => ImageMode::HalfBlocks,
     }
 }
 
@@ -339,12 +362,12 @@ impl SourceCache {
 }
 
 fn decode_and_encode(
-    picker: &Picker,
+    mode: &ImageMode,
     bytes: &[u8],
     width: u16,
     height: u16,
     view: ImageView,
-) -> Result<Protocol, String> {
+) -> Result<Encoded, String> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| format!("could not inspect image data: {e}"))?;
@@ -374,14 +397,9 @@ fn decode_and_encode(
     if img.width() > 4_096 || img.height() > 4_096 {
         img = img.thumbnail(4_096, 4_096);
     }
-    let img = crop_for_view(img, picker, width, height, view);
-    picker
-        .new_protocol(
-            img,
-            Size::new(width, height),
-            Resize::Scale(Some(FilterType::Triangle)),
-        )
-        .map_err(|e| format!("could not encode image for the terminal: {e}"))
+    let img = crop_for_view(img, mode, width, height, view);
+    termimage::encode(&img, crate::tui::Size::new(width, height), *mode)
+        .map(|(image, upload)| Encoded { image, upload })
 }
 
 /// Crop a centered viewport for zoom/pan. The crop uses the target's pixel
@@ -389,7 +407,7 @@ fn decode_and_encode(
 /// viewer without stretching.
 fn crop_for_view(
     img: image::DynamicImage,
-    picker: &Picker,
+    _mode: &ImageMode,
     width: u16,
     height: u16,
     view: ImageView,
@@ -401,12 +419,8 @@ fn crop_for_view(
     if source_w < 2.0 || source_h < 2.0 {
         return img;
     }
-    let font = picker.font_size();
-    let cell_aspect = if font.width == 0 || font.height == 0 {
-        width as f32 / height.max(1) as f32
-    } else {
-        (width as f32 * font.width as f32) / (height as f32 * font.height as f32)
-    };
+    // Cells are about twice as tall as they are wide.
+    let cell_aspect = width as f32 / (height.max(1) as f32 * 2.0);
     if !cell_aspect.is_finite() || cell_aspect <= 0.0 {
         return img;
     }
@@ -451,7 +465,7 @@ mod tests {
 
     #[test]
     fn decodes_png_into_a_protocol() {
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         let protocol =
             decode_and_encode(&picker, &png_bytes(), 8, 4, ImageView::default()).unwrap();
         assert!(protocol.size().width > 0);
@@ -460,13 +474,13 @@ mod tests {
 
     #[test]
     fn rejects_garbage_bytes() {
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         assert!(decode_and_encode(&picker, b"not an image", 8, 4, ImageView::default()).is_err());
     }
 
     #[test]
     fn rejects_unsupported_formats() {
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         let mut bmp = vec![0u8; 64];
         bmp[0] = b'B';
         bmp[1] = b'M';
@@ -491,7 +505,7 @@ mod tests {
     #[test]
     fn zoom_and_pan_crop_the_source_image() {
         let image = image::DynamicImage::new_rgb8(200, 100);
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         let base = crop_for_view(image.clone(), &picker, 20, 10, ImageView::default());
         assert_eq!((base.width(), base.height()), (200, 100));
 
@@ -525,7 +539,7 @@ mod tests {
 
     #[test]
     fn tiny_and_wide_images_both_encode() {
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         let tiny = image::DynamicImage::new_rgb8(1, 1);
         let mut bytes = std::io::Cursor::new(Vec::new());
         tiny.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
@@ -543,7 +557,7 @@ mod tests {
 
     #[test]
     fn jpeg_is_decoded() {
-        let picker = Picker::halfblocks();
+        let picker = ImageMode::HalfBlocks;
         let img = image::DynamicImage::new_rgb8(32, 24);
         let mut bytes = std::io::Cursor::new(Vec::new());
         img.write_to(&mut bytes, image::ImageFormat::Jpeg).unwrap();
@@ -559,7 +573,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.images.enabled = false;
         let (tx, _rx) = unbounded_channel();
-        let mut manager = ImageManager::new(Picker::halfblocks(), &settings, tx);
+        let mut manager = ImageManager::new(ImageMode::HalfBlocks, &settings, tx);
         assert!(matches!(
             manager.poll("demo://x", 10, 5),
             ImageStatus::Disabled
@@ -575,7 +589,7 @@ mod protocol_tests {
     #[test]
     fn auto_returns_to_the_detected_protocol_after_disabling() {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut manager = ImageManager::new(Picker::halfblocks(), &Settings::default(), tx);
+        let mut manager = ImageManager::new(ImageMode::HalfBlocks, &Settings::default(), tx);
         let detected = manager.auto_protocol_label();
         manager
             .set_protocol(ImageProtocolSetting::Halfblocks, false)
