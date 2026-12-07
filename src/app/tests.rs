@@ -1785,7 +1785,10 @@ fn probe_request_clamps_best_to_a_sort_the_html_provider_supports() {
     let mut settings = Settings::default();
     settings.general.default_sort = "best".into();
     let provider = crate::providers::html::old_reddit::OldRedditProvider::new(
-        crate::providers::html::client::HtmlClientConfig::new("http://127.0.0.1:9", "reddttytui-test"),
+        crate::providers::html::client::HtmlClientConfig::new(
+            "http://127.0.0.1:9",
+            "reddttytui-test",
+        ),
     )
     .unwrap();
     let request = probe_feed_request(&settings, &provider);
