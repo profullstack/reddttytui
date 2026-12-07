@@ -1,6 +1,6 @@
 # Keyboard and mouse reference
 
-ReddTTY is keyboard-first. Every action below is a real binding in the
+ReddTTYtui is keyboard-first. Every action below is a real binding in the
 current build; if a key is not here and not in the in-app `?` help, it is not
 wired up.
 
@@ -242,7 +242,7 @@ comment counts as “not stored offline” instead of pretending comments exist.
 
 Clipboard support uses `pbcopy` on macOS, `clip` on Windows, and
 `wl-copy`/`xclip`/`xsel` on Linux. Demo image URLs are local fixtures, so
-ReddTTY explains that there is no external URL to copy instead of claiming one.
+ReddTTYtui explains that there is no external URL to copy instead of claiming one.
 
 ## Info drawer
 
@@ -291,7 +291,7 @@ bare-text           keyword filter
 ```
 
 Filter changes persist immediately, prune the visible feed, and refetch it.
-When a page is fully hidden, ReddTTY keeps paginating instead of getting stuck.
+When a page is fully hidden, ReddTTYtui keeps paginating instead of getting stuck.
 
 ## Source health
 

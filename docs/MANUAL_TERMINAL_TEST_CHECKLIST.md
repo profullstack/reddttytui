@@ -1,9 +1,9 @@
-# ReddTTY manual terminal verification checklist
+# ReddTTYtui manual terminal verification checklist
 
 Use a release binary and an isolated config directory, e.g.:
 
 ```bash
-./target/release/reddtty --demo --config /tmp/reddtty-manual/config.toml
+./target/release/reddttytui --demo --config /tmp/reddttytui-manual/config.toml
 ```
 
 Do not use your real config or library for destructive checks.

@@ -12,14 +12,14 @@ use crossterm::execute;
 use crossterm::terminal::SetTitle;
 use ratatui_image::picker::cap_parser::QueryStdioOptions;
 use ratatui_image::picker::{Picker, ProtocolType};
-use reddtty::app::App;
-use reddtty::cli::{Cli, ThemeArg};
-use reddtty::config::{ImageProtocolSetting, ProviderKind, Settings, ThemeMode};
-use reddtty::event::AppEvent;
-use reddtty::media::ImageManager;
-use reddtty::models::{FeedSort, FeedSpec};
-use reddtty::providers;
-use reddtty::utils::text::normalize_subreddit;
+use reddttytui::app::App;
+use reddttytui::cli::{Cli, ThemeArg};
+use reddttytui::config::{ImageProtocolSetting, ProviderKind, Settings, ThemeMode};
+use reddttytui::event::AppEvent;
+use reddttytui::media::ImageManager;
+use reddttytui::models::{FeedSort, FeedSpec};
+use reddttytui::providers;
+use reddttytui::utils::text::normalize_subreddit;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
@@ -29,7 +29,7 @@ mod setup;
 #[tokio::main]
 async fn main() {
     if let Err(error) = run().await {
-        eprintln!("reddtty: {error:#}");
+        eprintln!("reddttytui: {error:#}");
         std::process::exit(1);
     }
 }
@@ -66,7 +66,7 @@ async fn run() -> Result<()> {
         std::thread::sleep(Duration::from_millis(40));
         match selected.context("could not read the setup screen input")? {
             Some(setup::SetupChoice::Preset(id)) => {
-                let installed = reddtty::config::presets::install(id, &config_path)
+                let installed = reddttytui::config::presets::install(id, &config_path)
                     .map_err(anyhow::Error::msg)?;
                 warnings.push(format!(
                     "Installed config: {}{}.",
@@ -118,7 +118,7 @@ async fn run() -> Result<()> {
     if cli.demo
         && cli
             .provider
-            .is_some_and(|p| p != reddtty::cli::ProviderArg::Demo)
+            .is_some_and(|p| p != reddttytui::cli::ProviderArg::Demo)
     {
         bail!("--demo and --provider select different sources; choose one");
     }
@@ -129,7 +129,7 @@ async fn run() -> Result<()> {
     }
     if let Some(instance) = &cli.redlib_instance {
         settings.provider.html.redlib_instance =
-            reddtty::config::validate_html_base(instance).map_err(anyhow::Error::msg)?;
+            reddttytui::config::validate_html_base(instance).map_err(anyhow::Error::msg)?;
     }
     if cli.allow_network {
         settings.provider.html.allow_network = true;
@@ -163,7 +163,7 @@ async fn run() -> Result<()> {
     }
     if let Some(protocol) = cli.images_protocol {
         settings.images.protocol = protocol.into();
-        if protocol == reddtty::cli::ProtocolArg::Disabled {
+        if protocol == reddttytui::cli::ProtocolArg::Disabled {
             settings.images.enabled = false;
         }
     }
@@ -191,10 +191,10 @@ async fn run() -> Result<()> {
     }
 
     tracing::info!(
-        config = %reddtty::utils::text::sanitize(&config_path.display().to_string()),
+        config = %reddttytui::utils::text::sanitize(&config_path.display().to_string()),
         demo = cli.demo,
         provider = settings.provider.kind.label(),
-        "starting reddtty"
+        "starting reddttytui"
     );
     let setup = providers::build_provider(&settings, cli.demo);
     let mut notices = warnings;
@@ -243,7 +243,7 @@ async fn run() -> Result<()> {
 
     let mut picker = picker;
     picker.set_background_color(Some(image::Rgba(
-        reddtty::ui::theme::Theme::background_rgba(settings.general.theme),
+        reddttytui::ui::theme::Theme::background_rgba(settings.general.theme),
     )));
     let images = ImageManager::new(picker, &settings, tx.clone());
 
@@ -274,7 +274,7 @@ async fn run() -> Result<()> {
     app.set_size(initial_size.width, initial_size.height);
     app.prepare();
     terminal
-        .draw(|frame| reddtty::ui::render(frame, &mut app))
+        .draw(|frame| reddttytui::ui::render(frame, &mut app))
         .context("could not draw the first frame")?;
     app.dirty = false;
 
@@ -298,8 +298,8 @@ async fn run_loop(
             break;
         };
         app.handle_event(event);
-        let title = reddtty::utils::text::ellipsize(
-            &reddtty::utils::text::sanitize(&format!("ReddTTY — {}", app.breadcrumb())),
+        let title = reddttytui::utils::text::ellipsize(
+            &reddttytui::utils::text::sanitize(&format!("ReddTTYtui — {}", app.breadcrumb())),
             120,
         );
         if title != last_title {
@@ -325,7 +325,7 @@ async fn run_loop(
         app.set_size(size.width, size.height);
         app.prepare();
         terminal
-            .draw(|frame| reddtty::ui::render(frame, app))
+            .draw(|frame| reddttytui::ui::render(frame, app))
             .context("could not draw the interface")?;
         app.dirty = false;
     }
@@ -365,7 +365,7 @@ fn install_panic_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let _ = execute!(stdout(), DisableMouseCapture, Show);
-        tracing::error!(panic = %info, "reddtty panicked");
+        tracing::error!(panic = %info, "reddttytui panicked");
         previous(info);
     }));
 }
@@ -419,7 +419,7 @@ fn make_picker(settings: &Settings, notices: &mut Vec<String>) -> Picker {
             let term_program = std::env::var("TERM_PROGRAM").ok();
             let lc_terminal = std::env::var("LC_TERMINAL").ok();
             let iterm_session = std::env::var_os("ITERM_SESSION_ID").is_some();
-            if reddtty::media::is_iterm2_terminal(
+            if reddttytui::media::is_iterm2_terminal(
                 term_program.as_deref(),
                 lc_terminal.as_deref(),
                 iterm_session,
@@ -446,7 +446,7 @@ fn make_picker(settings: &Settings, notices: &mut Vec<String>) -> Picker {
 
 fn start_input_thread(tx: UnboundedSender<AppEvent>) -> std::io::Result<()> {
     std::thread::Builder::new()
-        .name("reddtty-input".into())
+        .name("reddttytui-input".into())
         .spawn(move || {
             loop {
                 match crossterm::event::read() {
@@ -499,7 +499,7 @@ fn start_ticker(tx: UnboundedSender<AppEvent>) {
 fn init_logging() {
     let dir = Settings::cache_dir();
     let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join("reddtty.log");
+    let path = dir.join("reddttytui.log");
     let file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -518,7 +518,7 @@ fn init_logging() {
         None => BoxMakeWriter::new(std::io::stderr),
     };
     let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("reddtty=info,warn"));
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("reddttytui=info,warn"));
     let _ = tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
@@ -543,7 +543,7 @@ fn print_diagnostics(
         ProviderKind::Redlib => "Redlib HTML",
     };
 
-    println!("reddtty {}", env!("CARGO_PKG_VERSION"));
+    println!("reddttytui {}", env!("CARGO_PKG_VERSION"));
     println!(
         "platform: {} / {}",
         std::env::consts::OS,
@@ -558,11 +558,11 @@ fn print_diagnostics(
     println!("stdout is a terminal: {}", stdout().is_terminal());
     println!(
         "config: {}",
-        reddtty::utils::text::sanitize(&effective_config.display().to_string())
+        reddttytui::utils::text::sanitize(&effective_config.display().to_string())
     );
     println!(
         "settings: {}",
-        reddtty::utils::text::sanitize(&settings.redacted_summary())
+        reddttytui::utils::text::sanitize(&settings.redacted_summary())
     );
     println!(
         "reddit: credentials={} refresh_token={} user_agent_set={}",
@@ -579,7 +579,7 @@ fn print_diagnostics(
         if settings.provider.html.redlib_instance.is_empty() {
             "unset".to_string()
         } else {
-            reddtty::utils::text::sanitize(&settings.provider.html.redlib_instance)
+            reddttytui::utils::text::sanitize(&settings.provider.html.redlib_instance)
         }
     );
     println!(
@@ -604,7 +604,7 @@ fn print_diagnostics(
                 let lc_terminal = std::env::var("LC_TERMINAL").ok();
                 let iterm_session = std::env::var_os("ITERM_SESSION_ID").is_some();
                 let effective = if settings.images.protocol == ImageProtocolSetting::Auto
-                    && reddtty::media::is_iterm2_terminal(
+                    && reddttytui::media::is_iterm2_terminal(
                         term_program.as_deref(),
                         lc_terminal.as_deref(),
                         iterm_session,
@@ -641,7 +641,7 @@ fn print_diagnostics(
     if !warnings.is_empty() {
         println!("config warnings:");
         for warning in warnings {
-            println!("  - {}", reddtty::utils::text::sanitize(warning));
+            println!("  - {}", reddttytui::utils::text::sanitize(warning));
         }
     }
     println!(

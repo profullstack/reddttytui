@@ -2335,7 +2335,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "reddtty"
+name = "reddttytui"
 version = "0.2.0-beta.4"
 dependencies = [
  "anyhow",

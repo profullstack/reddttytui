@@ -11,9 +11,9 @@ use ratatui::layout::{Alignment, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
-use reddtty::config::{presets, validate_html_base};
-use reddtty::ui::layout;
-use reddtty::ui::theme::Theme;
+use reddttytui::config::{presets, validate_html_base};
+use reddttytui::ui::layout;
+use reddttytui::ui::theme::Theme;
 
 pub enum SetupChoice {
     Preset(&'static str),
@@ -233,7 +233,7 @@ fn render(frame: &mut ratatui::Frame, selected: usize, theme: &Theme) {
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .title(Line::from(Span::styled(
-            " Welcome to ReddTTY ",
+            " Welcome to ReddTTYtui ",
             Style::default()
                 .fg(theme.accent)
                 .add_modifier(Modifier::BOLD),

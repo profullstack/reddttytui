@@ -650,7 +650,7 @@ mod tests {
         let doc = Html::parse_document(FEED);
         let provider = OldRedditProvider::new(HtmlClientConfig::new(
             "https://old.reddit.com",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let posts = provider.parse_feed(&doc, &page(), 1_700_000_000).unwrap();
@@ -685,7 +685,7 @@ mod tests {
         let doc = Html::parse_document(COMMENTS);
         let provider = OldRedditProvider::new(HtmlClientConfig::new(
             "https://old.reddit.com",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let comments = provider
@@ -710,7 +710,7 @@ mod tests {
         let login = Html::parse_document(LOGIN);
         let provider = OldRedditProvider::new(HtmlClientConfig::new(
             "https://old.reddit.com",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         assert!(matches!(
@@ -731,7 +731,7 @@ mod tests {
         );
         let provider = OldRedditProvider::new(HtmlClientConfig::new(
             "https://old.reddit.com",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let posts = provider.parse_feed(&doc, &page(), 1_700_000_000).unwrap();

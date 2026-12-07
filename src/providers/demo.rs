@@ -472,7 +472,7 @@ mod tests {
     use crate::models::FeedSort;
 
     fn provider() -> DemoProvider {
-        DemoProvider::new(&std::env::temp_dir().join("reddtty-demo-test"))
+        DemoProvider::new(&std::env::temp_dir().join("reddttytui-demo-test"))
     }
 
     #[tokio::test]

@@ -629,7 +629,7 @@ mod tests {
         let doc = Html::parse_document(FEED);
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.example",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let posts = provider.parse_feed(&doc, &page(), 1_700_000_000).unwrap();
@@ -692,7 +692,7 @@ mod tests {
         let doc = Html::parse_document(html);
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.example",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let posts = provider.parse_feed(&doc, &page(), 1_700_000_000).unwrap();
@@ -731,7 +731,7 @@ mod tests {
         let doc = Html::parse_document(COMMENTS);
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.example",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let comments = provider
@@ -751,7 +751,7 @@ mod tests {
     fn display_name_includes_the_instance_host() {
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.hbubli.cc",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         assert_eq!(provider.display_name(), "REDLIB · redlib.hbubli.cc");
@@ -762,7 +762,7 @@ mod tests {
         let doc = Html::parse_document(LOGIN);
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.example",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         assert!(matches!(
@@ -778,7 +778,7 @@ mod tests {
         );
         let provider = RedlibProvider::new(HtmlClientConfig::new(
             "https://redlib.example",
-            "reddtty/test",
+            "reddttytui/test",
         ))
         .unwrap();
         let posts = provider.parse_feed(&doc, &page(), 1_700_000_000).unwrap();

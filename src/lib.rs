@@ -1,4 +1,4 @@
-//! ReddTTY library crate.
+//! ReddTTYtui library crate.
 //!
 //! The binary in `main.rs` is intentionally thin; everything testable lives
 //! here so integration tests can exercise the same code as the app.

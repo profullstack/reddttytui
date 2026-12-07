@@ -8,10 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use reddtty::error::ProviderError;
-use reddtty::models::{CommentSort, FeedRequest, FeedSort, FeedSpec, PostContent, TopRange};
-use reddtty::providers::ContentProvider;
-use reddtty::providers::reddit::{RedditConfig, RedditProvider};
+use reddttytui::error::ProviderError;
+use reddttytui::models::{CommentSort, FeedRequest, FeedSort, FeedSpec, PostContent, TopRange};
+use reddttytui::providers::ContentProvider;
+use reddttytui::providers::reddit::{RedditConfig, RedditProvider};
 
 struct Reply {
     status: u16,
@@ -178,7 +178,7 @@ where
 
 fn make_provider(server: &MockServer) -> RedditProvider {
     RedditProvider::new(
-        RedditConfig::new("client-id", "client-secret", "reddtty/0.1.0 (tests)")
+        RedditConfig::new("client-id", "client-secret", "reddttytui/0.1.0 (tests)")
             .with_endpoints(&server.base, format!("{}/token", server.base)),
     )
     .unwrap()
@@ -398,7 +398,7 @@ async fn timeout_is_reported() {
         thread::sleep(Duration::from_millis(700));
         Reply::json(listing(None))
     });
-    let mut config = RedditConfig::new("client-id", "client-secret", "reddtty/0.1.0 (tests)")
+    let mut config = RedditConfig::new("client-id", "client-secret", "reddttytui/0.1.0 (tests)")
         .with_endpoints(&server.base, format!("{}/token", server.base));
     config.request_timeout = Duration::from_millis(150);
     let provider = RedditProvider::new(config).unwrap();
@@ -482,7 +482,7 @@ async fn search_uses_documented_parameters() {
         .get_feed(FeedRequest::first(
             FeedSpec::Search {
                 query: "terminal graphics".into(),
-                scope: reddtty::models::SearchScope::Subreddit("rust".into()),
+                scope: reddttytui::models::SearchScope::Subreddit("rust".into()),
             },
             FeedSort::Top,
             TopRange::Month,
@@ -505,7 +505,7 @@ async fn search_uses_documented_parameters() {
 
 #[tokio::test]
 async fn image_downloader_uses_local_http_server() {
-    use reddtty::media::downloader::download_image;
+    use reddttytui::media::downloader::download_image;
     let png = make_png();
     let png2 = png.clone();
     let server = spawn_server(move |_method, path, _| {
@@ -586,7 +586,7 @@ async fn rate_limit_cooldown_prevents_request_storm() {
 #[test]
 fn provider_configuration_is_validated() {
     assert!(matches!(
-        RedditProvider::new(RedditConfig::new("", "", "reddtty/test")),
+        RedditProvider::new(RedditConfig::new("", "", "reddttytui/test")),
         Err(ProviderError::AuthRequired(_))
     ));
     assert!(matches!(
@@ -596,7 +596,7 @@ fn provider_configuration_is_validated() {
 }
 
 fn token_config(server: &MockServer, refresh: Option<&str>) -> RedditConfig {
-    let mut config = RedditConfig::new("client-id", "client-secret", "reddtty/0.1.0 (tests)")
+    let mut config = RedditConfig::new("client-id", "client-secret", "reddttytui/0.1.0 (tests)")
         .with_endpoints(&server.base, format!("{}/token", server.base));
     config.refresh_token = refresh.map(str::to_string);
     config
@@ -633,7 +633,7 @@ async fn oauth_request_uses_documented_form_headers_and_bearer_token() {
         token.header("authorization"),
         Some("Basic Y2xpZW50LWlkOmNsaWVudC1zZWNyZXQ=")
     );
-    assert!(token.header("user-agent").unwrap_or("").contains("reddtty"));
+    assert!(token.header("user-agent").unwrap_or("").contains("reddttytui"));
     assert!(token.body.contains("grant_type=client_credentials"));
     assert!(token.body.contains("scope=read"));
 

@@ -18,7 +18,7 @@ impl App {
             provider,
             settings,
             config_path: std::env::temp_dir().join(format!(
-                "reddtty-test-config-{}-{}.toml",
+                "reddttytui-test-config-{}-{}.toml",
                 std::process::id(),
                 COUNTER.fetch_add(1, Ordering::Relaxed)
             )),
@@ -54,7 +54,7 @@ impl App {
             persist_provider: Settings::default().provider,
             library: crate::library::Library::default(),
             library_path: std::env::temp_dir().join(format!(
-                "reddtty-test-library-{}-{}.toml",
+                "reddttytui-test-library-{}-{}.toml",
                 std::process::id(),
                 COUNTER.fetch_add(1, Ordering::Relaxed)
             )),
@@ -296,7 +296,7 @@ fn removing_sidebar_favorite_requires_confirmation() {
 fn settings_config_picker_installs_preset_and_backs_up() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-settings-picker-{}-{}",
+        "reddttytui-settings-picker-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -362,7 +362,7 @@ fn theme_picker_previews_and_esc_restores() {
 fn theme_picker_enter_commits_and_persists() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-theme-picker-{}-{}",
+        "reddttytui-theme-picker-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -385,7 +385,7 @@ fn theme_picker_enter_commits_and_persists() {
 fn config_change_switches_provider_without_restart() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-provider-switch-{}-{}",
+        "reddttytui-provider-switch-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -453,7 +453,7 @@ fn config_change_switches_provider_without_restart() {
 fn failed_provider_probe_keeps_the_previous_source_and_config() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-provider-fail-{}-{}",
+        "reddttytui-provider-fail-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -520,7 +520,7 @@ fn failed_requests_feed_the_source_health_screen() {
 fn bookmarks_persist_snapshot_and_open_from_the_list() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-bookmarks-{}-{}",
+        "reddttytui-bookmarks-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -555,7 +555,7 @@ fn bookmarks_persist_snapshot_and_open_from_the_list() {
 fn failed_bookmark_save_reverts_and_does_not_claim_success() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-save-fail-{}-{}",
+        "reddttytui-save-fail-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -585,7 +585,7 @@ fn failed_bookmark_save_reverts_and_does_not_claim_success() {
 fn failed_filter_save_reverts_the_filter() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-filter-fail-{}-{}",
+        "reddttytui-filter-fail-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -611,7 +611,7 @@ fn failed_filter_save_reverts_the_filter() {
 fn failed_settings_save_reverts_favorites() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-settings-fail-{}-{}",
+        "reddttytui-settings-fail-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -638,7 +638,7 @@ fn failed_settings_save_reverts_favorites() {
 fn read_state_toggles_and_persists() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-read-{}-{}",
+        "reddttytui-read-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -870,7 +870,7 @@ fn hide_read_filter_drops_read_posts() {
 fn filters_modal_adds_removes_and_clears_rules() {
     let mut app = App::test_with_posts(vec![post("p")]);
     app.library_path = std::env::temp_dir().join(format!(
-        "reddtty-filters-{}-{}.toml",
+        "reddttytui-filters-{}-{}.toml",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -997,7 +997,7 @@ fn command_palette_runs_text_aliases() {
 fn quick_mute_and_undo_update_local_filters() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-mute-{}-{}",
+        "reddttytui-mute-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1328,7 +1328,7 @@ fn breadcrumb_tracks_the_navigation_stack() {
 #[test]
 fn new_restores_the_last_feed_and_sort() {
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-last-view-{}-{}",
+        "reddttytui-last-view-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1697,7 +1697,7 @@ fn domain_mute_rejects_self_posts_instead_of_creating_a_subreddit_filter() {
 fn cli_network_permission_is_not_persisted_by_an_unrelated_setting_change() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-session-provider-{}-{}",
+        "reddttytui-session-provider-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1722,7 +1722,7 @@ fn cli_network_permission_is_not_persisted_by_an_unrelated_setting_change() {
 fn corrupt_config_blocks_unrelated_saves_until_explicit_recovery() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-recovery-{}-{}",
+        "reddttytui-recovery-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1760,7 +1760,7 @@ fn corrupt_config_blocks_unrelated_saves_until_explicit_recovery() {
 fn consecutive_settings_saves_do_not_self_conflict() {
     let mut app = App::test_with_posts(vec![post("p")]);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-revision-{}-{}",
+        "reddttytui-revision-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1785,7 +1785,7 @@ fn probe_request_clamps_best_to_a_sort_the_html_provider_supports() {
     let mut settings = Settings::default();
     settings.general.default_sort = "best".into();
     let provider = crate::providers::html::old_reddit::OldRedditProvider::new(
-        crate::providers::html::client::HtmlClientConfig::new("http://127.0.0.1:9", "reddtty-test"),
+        crate::providers::html::client::HtmlClientConfig::new("http://127.0.0.1:9", "reddttytui-test"),
     )
     .unwrap();
     let request = probe_feed_request(&settings, &provider);
@@ -1851,7 +1851,7 @@ fn cancelling_a_source_test_ignores_its_late_success() {
 #[test]
 fn two_app_sessions_merge_bookmarks_through_the_real_save_path() {
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-app-merge-{}-{}",
+        "reddttytui-app-merge-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1882,7 +1882,7 @@ fn two_app_sessions_merge_bookmarks_through_the_real_save_path() {
 #[test]
 fn restored_backup_survives_exit_persistence() {
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-restore-exit-{}-{}",
+        "reddttytui-restore-exit-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

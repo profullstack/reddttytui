@@ -6,8 +6,8 @@
 .env
 .env.*
 *.log
-reddtty.toml
-.reddtty/
+reddttytui.toml
+.reddttytui/
 
 # Generated fixture images can be regenerated with scripts/generate_fixtures.py,
 # but they are intentionally committed so the binary is self-contained.

@@ -1,4 +1,4 @@
-# ReddTTY release verification report
+# ReddTTYtui release verification report
 
 Date: **2026-11-26**  
 Commit under verification: `d0eed8a` plus this verification sprint's
@@ -64,7 +64,7 @@ No new critical data-loss defect was found in the final review pass.
 
 ## Real multi-process results
 
-`scripts/process_verify.py` uses two actual `target/release/reddtty` processes
+`scripts/process_verify.py` uses two actual `target/release/reddttytui` processes
 through tmux, sharing one isolated `--config` directory. It asserts persisted
 TOML, not in-memory state.
 

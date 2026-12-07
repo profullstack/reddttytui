@@ -146,7 +146,7 @@ mod tests {
 
     #[tokio::test]
     async fn reads_local_files() {
-        let dir = std::env::temp_dir().join(format!("reddtty-dl-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-dl-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("x.bin");
         std::fs::write(&path, b"hello").unwrap();
@@ -162,7 +162,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_oversize_local_files() {
-        let dir = std::env::temp_dir().join(format!("reddtty-dl2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-dl2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("x.bin");
         std::fs::write(&path, vec![0u8; 64]).unwrap();

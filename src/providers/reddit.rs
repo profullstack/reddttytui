@@ -103,9 +103,9 @@ impl RedditProvider {
                 "Set REDDTTY_REDDIT_CLIENT_ID and REDDTTY_REDDIT_CLIENT_SECRET, or add them to the config file.".into(),
             ));
         }
-        if !config.user_agent.to_ascii_lowercase().contains("reddtty") {
+        if !config.user_agent.to_ascii_lowercase().contains("reddttytui") {
             return Err(ProviderError::InvalidInput(
-                "user_agent must identify ReddTTY (Reddit requires a descriptive, unique User-Agent).".into(),
+                "user_agent must identify ReddTTYtui (Reddit requires a descriptive, unique User-Agent).".into(),
             ));
         }
 
@@ -1112,7 +1112,7 @@ mod tests {
     #[test]
     fn path_and_query_are_built() {
         let provider =
-            RedditProvider::new(RedditConfig::new("id", "secret", "reddtty/test")).unwrap();
+            RedditProvider::new(RedditConfig::new("id", "secret", "reddttytui/test")).unwrap();
         let request = FeedRequest::first(
             FeedSpec::Subreddit("rust".into()),
             FeedSort::Top,

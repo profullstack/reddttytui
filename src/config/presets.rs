@@ -1,7 +1,7 @@
 //! Built-in configuration presets.
 //!
 //! The TOML files under `configs/` are embedded in the binary so users who
-//! install ReddTTY without cloning the repository can still choose a working
+//! install ReddTTYtui without cloning the repository can still choose a working
 //! starter config from the first-run/settings UI.
 
 use std::fs;
@@ -135,7 +135,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!(
-            "reddtty-preset-{label}-{}-{stamp}/config.toml",
+            "reddttytui-preset-{label}-{}-{stamp}/config.toml",
             std::process::id()
         ))
     }

@@ -252,7 +252,7 @@ pub struct Library {
     #[serde(default)]
     pub last_selected_post: Option<String>,
     /// Snapshot of the last successfully loaded/saved state. Used to merge
-    /// changes made by another ReddTTY process instead of overwriting them.
+    /// changes made by another ReddTTYtui process instead of overwriting them.
     #[serde(skip)]
     pub baseline: Option<Box<Library>>,
 }
@@ -623,7 +623,7 @@ mod tests {
 
     fn temp_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "reddtty-library-{tag}-{}-{}.toml",
+            "reddttytui-library-{tag}-{}-{}.toml",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -871,7 +871,7 @@ mod lost_disk_tests {
     #[test]
     fn missing_library_does_not_erase_unchanged_session_data() {
         let path = std::env::temp_dir().join(format!(
-            "reddtty-lost-disk-{}-{}",
+            "reddttytui-lost-disk-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -895,7 +895,7 @@ mod lost_disk_tests {
     #[test]
     fn truncated_library_does_not_erase_unchanged_session_data() {
         let path = std::env::temp_dir().join(format!(
-            "reddtty-truncated-disk-{}-{}",
+            "reddttytui-truncated-disk-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

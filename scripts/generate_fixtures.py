@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate ReddTTY demo fixtures.
+"""Generate ReddTTYtui demo fixtures.
 
 The fixtures are deterministic so tests can rely on scores and ordering.
 Images are plain RGB PNGs produced with only the Python standard library.

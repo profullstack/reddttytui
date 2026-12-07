@@ -15,8 +15,8 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "target" / "release" / "reddtty"
-SOCKET = "reddtty-recovery"
+BIN = ROOT / "target" / "release" / "reddttytui"
+SOCKET = "reddttytui-recovery"
 OUT = ROOT / "docs" / "verification"
 OUT.mkdir(parents=True, exist_ok=True)
 SUMMARY = {"assertions": [], "captures": []}
@@ -84,7 +84,7 @@ def save_capture(name: str, session: str) -> None:
 
 
 def fresh_dir(tag: str) -> Path:
-    return Path(tempfile.mkdtemp(prefix=f"reddtty-recovery-{tag}-"))
+    return Path(tempfile.mkdtemp(prefix=f"reddttytui-recovery-{tag}-"))
 
 
 def backups(directory: Path, needle: str) -> list[Path]:

@@ -30,7 +30,7 @@ client_id = ""
 client_secret = ""
 refresh_token = ""
 username = ""
-user_agent = "reddtty/0.1.0 (terminal Reddit reader; +https://example.invalid/reddtty)"
+user_agent = "reddttytui/0.1.0 (terminal Reddit reader; +https://example.invalid/reddttytui)"
 use_environment = true
 
 [provider]

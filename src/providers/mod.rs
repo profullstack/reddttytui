@@ -191,7 +191,7 @@ fn redlib_provider(settings: &Settings, notices: Vec<String>) -> ProviderSetup {
             "Redlib HTML",
             "REDLIB",
             ProviderError::InvalidInput(
-                "provider.type = \"redlib\" requires provider.html.redlib_instance. ReddTTY never picks a random instance."
+                "provider.type = \"redlib\" requires provider.html.redlib_instance. ReddTTYtui never picks a random instance."
                     .into(),
             ),
             notices,

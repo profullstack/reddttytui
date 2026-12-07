@@ -92,7 +92,7 @@ impl FileLock {
                 }
                 Err(std::fs::TryLockError::WouldBlock) => {
                     return Err(PersistenceError(format!(
-                        "Timed out waiting for another ReddTTY process to finish writing {}",
+                        "Timed out waiting for another ReddTTYtui process to finish writing {}",
                         path.display()
                     )));
                 }
@@ -263,7 +263,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("reddtty-persist-{tag}-{}", unique_suffix()));
+        let path = std::env::temp_dir().join(format!("reddttytui-persist-{tag}-{}", unique_suffix()));
         fs::create_dir_all(&path).unwrap();
         path
     }
@@ -321,7 +321,7 @@ mod lock_tests {
 
     #[test]
     fn a_second_writer_times_out_instead_of_blocking_forever() {
-        let dir = std::env::temp_dir().join(format!("reddtty-lock-{}", unique_suffix()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-lock-{}", unique_suffix()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("library.toml");
         let _held = FileLock::acquire(&path, Duration::from_millis(50)).unwrap();

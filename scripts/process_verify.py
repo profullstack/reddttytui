@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executable-level multi-process persistence verification.
 
-Uses two real ReddTTY release processes sharing one isolated config directory.
+Uses two real ReddTTYtui release processes sharing one isolated config directory.
 Never touches the user's real config or library.
 """
 
@@ -18,8 +18,8 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "target" / "release" / "reddtty"
-SOCKET = "reddtty-process"
+BIN = ROOT / "target" / "release" / "reddttytui"
+SOCKET = "reddttytui-process"
 OUT = ROOT / "docs" / "verification"
 OUT.mkdir(parents=True, exist_ok=True)
 SUMMARY = {"assertions": [], "captures": []}
@@ -98,7 +98,7 @@ def read_ids(config_dir: Path) -> set[str]:
 
 
 def fresh_dir(tag: str) -> Path:
-    path = Path(tempfile.mkdtemp(prefix=f"reddtty-process-{tag}-"))
+    path = Path(tempfile.mkdtemp(prefix=f"reddttytui-process-{tag}-"))
     return path
 
 

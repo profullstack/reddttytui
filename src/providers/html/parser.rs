@@ -459,7 +459,7 @@ pub(crate) fn detect_gate(doc: &Html) -> Option<ProviderError> {
     .any(|phrase| compact.contains(phrase));
     if blocked {
         return Some(ProviderError::Forbidden(
-            "the source returned an access/CAPTCHA page. ReddTTY does not bypass access controls."
+            "the source returned an access/CAPTCHA page. ReddTTYtui does not bypass access controls."
                 .into(),
         ));
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive ReddTTY through a real PTY (tmux) and capture what users see.
+"""Drive ReddTTYtui through a real PTY (tmux) and capture what users see.
 
 This is a verification harness, not a test that changes application state. It
 writes plain terminal captures to docs/verification/ and a JSON summary.
@@ -17,10 +17,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "target" / "release" / "reddtty"
+BIN = ROOT / "target" / "release" / "reddttytui"
 OUT = ROOT / "docs" / "verification"
 OUT.mkdir(parents=True, exist_ok=True)
-CONFIG_DIR = Path(tempfile.mkdtemp(prefix="reddtty-pty-config-"))
+CONFIG_DIR = Path(tempfile.mkdtemp(prefix="reddttytui-pty-config-"))
 CONFIG = CONFIG_DIR / "config.toml"
 FEATURES_DIR = CONFIG_DIR / "features"
 FEATURES_DIR.mkdir()
@@ -30,7 +30,7 @@ SUMMARY: dict[str, object] = {"captures": [], "assertions": []}
 
 
 def tmux(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["tmux", "-L", "reddtty-verify", *args], capture_output=True, text=True)
+    return subprocess.run(["tmux", "-L", "reddttytui-verify", *args], capture_output=True, text=True)
 
 
 def capture(session: str) -> str:
@@ -99,7 +99,7 @@ def main() -> int:
     if not BIN.exists():
         raise SystemExit(f"release binary missing: {BIN}")
     tmux("kill-server")
-    tempdir = Path(tempfile.mkdtemp(prefix="reddtty-pty-"))
+    tempdir = Path(tempfile.mkdtemp(prefix="reddttytui-pty-"))
     try:
         # Main interaction flow at a typical large terminal.
         session = start(140, 38, "tl-flow")

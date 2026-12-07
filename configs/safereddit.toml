@@ -1,4 +1,4 @@
-# ReddTTY configuration — Redlib via safereddit.com
+# ReddTTYtui configuration — Redlib via safereddit.com
 #
 # This is a ready-to-copy example for the third-party Redlib instance
 # https://safereddit.com.
@@ -10,7 +10,7 @@
 # - Live HTML network access is explicitly enabled below. Keep it enabled only
 #   if you accept the instance's terms and Reddit's access rules.
 # - The instance can rate-limit or block individual listings at any time.
-#   ReddTTY does not rotate instances or bypass access controls.
+#   ReddTTYtui does not rotate instances or bypass access controls.
 
 favorites = []
 recent = []
@@ -45,7 +45,7 @@ client_id = ""
 client_secret = ""
 refresh_token = ""
 username = ""
-user_agent = "reddtty/0.1.0 (terminal Reddit reader; +https://example.invalid/reddtty)"
+user_agent = "reddttytui/0.1.0 (terminal Reddit reader; +https://example.invalid/reddttytui)"
 use_environment = true
 
 [provider]

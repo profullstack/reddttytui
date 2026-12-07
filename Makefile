@@ -2,7 +2,7 @@ SHELL := /bin/sh
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
-BINARY := reddtty
+BINARY := reddttytui
 TARGET := target/release/$(BINARY)
 
 .PHONY: build run test verify verify-e2e configs configs-list install uninstall clean help
@@ -14,13 +14,13 @@ CONFIG ?=
 
 help:
 	@printf '%s\n' \
-		'ReddTTY targets:' \
-		'  make build                 Build target/release/reddtty' \
+		'ReddTTYtui targets:' \
+		'  make build                 Build target/release/reddttytui' \
 		'  make run                   Run the release binary' \
 		'  make test                  Run cargo test' \
 		'  make verify                Format, Clippy, tests and release build' \
 		'  make verify-e2e            PTY, multi-process, recovery and protocol checks' \
-		'  make install               Install reddtty to $(BINDIR)' \
+		'  make install               Install reddttytui to $(BINDIR)' \
 		'  make uninstall             Remove only the installed binary' \
 		'  make configs               Interactively install a config from configs/' \
 		'  make configs CONFIG=NAME   Install configs/NAME.toml without prompting' \
@@ -127,7 +127,7 @@ configs:
 	else \
 		config_root="$$HOME/.config"; \
 	fi; \
-	dest_dir="$$config_root/reddtty"; \
+	dest_dir="$$config_root/reddttytui"; \
 	dest="$$dest_dir/config.toml"; \
 	mkdir -p "$$dest_dir"; \
 	if [ -f "$$dest" ]; then \
@@ -146,4 +146,4 @@ configs:
 	chmod 600 "$$dest"; \
 	printf 'Installed: %s\n' "$$selected"; \
 	printf 'Destination: %s\n' "$$dest"; \
-	printf 'Run: reddtty\n'
+	printf 'Run: reddttytui\n'

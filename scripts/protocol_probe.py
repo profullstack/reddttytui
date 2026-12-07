@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify that the image encoders emit the expected terminal protocols.
 
-This runs ReddTTY in a raw PTY with a forced protocol and scans the byte
+This runs ReddTTYtui in a raw PTY with a forced protocol and scans the byte
 stream. It proves the encoder/render path, not that a specific GUI terminal
 painted the image; GUI screenshot permission is unavailable in this environment.
 """
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "target" / "release" / "reddtty"
+BIN = ROOT / "target" / "release" / "reddttytui"
 OUT = ROOT / "docs" / "verification"
 
 
@@ -33,12 +33,12 @@ def run(protocol: str) -> dict:
             "TERM": "xterm-256color",
             "COLORTERM": "truecolor",
             "TERM_PROGRAM": "protocol-probe",
-            "RUST_LOG": "reddtty=debug",
+            "RUST_LOG": "reddttytui=debug",
         }
     )
     env.pop("TMUX", None)
     env.pop("STY", None)
-    config = f"/tmp/reddtty-probe-{protocol}.toml"
+    config = f"/tmp/reddttytui-probe-{protocol}.toml"
     try:
         proc = subprocess.Popen(
             [str(BIN), "--demo", "--images-protocol", protocol, "--config", config],

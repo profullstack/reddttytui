@@ -1,6 +1,6 @@
-# ReddTTY — Ürün/Özellik Yol Haritası
+# ReddTTYtui — Ürün/Özellik Yol Haritası
 
-Bu dosya, ReddTTY için yapılan ürün/özellik araştırmasının tam kaydıdır.
+Bu dosya, ReddTTYtui için yapılan ürün/özellik araştırmasının tam kaydıdır.
 Tamamlanan maddeler `[x]`, henüz yapılmayanlar `[ ]` olarak işaretlenir.
 
 Son güncelleme: 2026-11-24
@@ -9,7 +9,7 @@ Son güncelleme: 2026-11-24
 
 ## Kısa değerlendirme
 
-ReddTTY'nin okuyucu tarafı artık olgun:
+ReddTTYtui'nin okuyucu tarafı artık olgun:
 
 - Feed, post detayı, recursive yorumlar, galeri, görsel renderer
 - Pagination, loading feedback, responsive layout
@@ -323,7 +323,7 @@ Bundan sonra:
 
 ## Sonuç
 
-ReddTTY'yi "Reddit'e yazma client'ı" yapmaya çalışmak mevcut erişim koşullarında
+ReddTTYtui'yi "Reddit'e yazma client'ı" yapmaya çalışmak mevcut erişim koşullarında
 mantıklı değil. En güçlü yön **hızlı, klavye-first, yerel-first bir Reddit okuyucu
 ve arşivleyici** olmak.
 

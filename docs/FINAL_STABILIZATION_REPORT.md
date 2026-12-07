@@ -1,7 +1,7 @@
 # Final stabilization and independent audit report
 
 Date: **2026-11-26**  
-Repository: ReddTTY working tree (uncommitted stabilization changes)  
+Repository: ReddTTYtui working tree (uncommitted stabilization changes)  
 Environment: macOS 27.0.1, Apple M1, Rust 1.100.0, release profile,
 TestBackend plus tmux PTY.
 
@@ -123,7 +123,7 @@ restart persistence, failure-state journeys).
   sessions and two `App` sessions preserve both bookmarks; removals do not
   resurrect deleted entries.
 - **Concurrent config:** revision CAS under lock; a stale session receives a
-  clear “another ReddTTY process” error and does not overwrite.
+  clear “another ReddTTYtui process” error and does not overwrite.
 - **Corrupt library:** original bytes preserved, unique `.corrupt-*` backup,
   saving disabled until repaired/removed.
 - **Corrupt config:** original bytes preserved, saving blocked, explicit

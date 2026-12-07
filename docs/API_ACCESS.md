@@ -1,4 +1,4 @@
-# Reddit API access: what ReddTTY does and does not do
+# Reddit API access: what ReddTTYtui does and does not do
 
 Last reviewed: **2026-11-23**. Reddit's access rules change; re-check the official
 pages before shipping or using live mode.
@@ -49,11 +49,11 @@ its hosted Developer Platform (Devvit):
 
 The replacement path is Reddit's **Developer Platform (Devvit)**, where apps run
 inside Reddit's clients. Devvit is not a drop-in replacement for a standalone
-terminal application such as ReddTTY. A separate written/commercial agreement
+terminal application such as ReddTTYtui. A separate written/commercial agreement
 would be the only possible official path for a standalone client after the
 public API closes; none is claimed here.
 
-### What this means for ReddTTY
+### What this means for ReddTTYtui
 
 - As of the review date, there is **no legitimate way to obtain new public Data
   API access**. Creating a new app now cannot restore public API access.
@@ -63,7 +63,7 @@ public API closes; none is claimed here.
   guaranteed.
 - Existing approved users should follow Reddit's registration/migration notices
   directly (registration by the dates above, and Devvit migration if their use
-  case fits). ReddTTY cannot perform or bypass that process.
+  case fits). ReddTTYtui cannot perform or bypass that process.
 - DemoProvider remains the fully supported, offline way to use the application.
   It is clearly labelled `DEMO` and is the recommended default.
 
@@ -118,7 +118,7 @@ Unacceptable options (not implemented, by design):
 
 ## HTML providers are not the Data API
 
-ReddTTY also contains optional, read-only HTML providers:
+ReddTTYtui also contains optional, read-only HTML providers:
 
 - **OldRedditProvider** parses `old.reddit.com` listing, post and comment pages.
 - **RedlibProvider** parses a **user-selected** Redlib instance. Redlib is an
@@ -133,14 +133,14 @@ Rules enforced by the implementation:
   `provider.html.allow_network = true` is explicitly set. Selecting
   `--provider old-reddit` or `--provider redlib` without that opt-in produces a
   visible error, not a silent demo fallback.
-- **No credential impersonation.** The User-Agent identifies ReddTTY; there is
+- **No credential impersonation.** The User-Agent identifies ReddTTYtui; there is
   no fake Firefox/mobile agent, no OAuth token imitation, no browser-cookie
   extraction, no proxy rotation and no attempt to defeat access controls.
 - **Stop on gates.** HTTP 401/403, login walls, CAPTCHAs, explicit block pages,
   rate-limit pages and unexpected content types are surfaced as errors. They are
   never treated as empty feeds.
 - **No Redlib instance rotation.** The instance must be configured by the user.
-  ReddTTY never tries a list of random instances after a failure.
+  ReddTTYtui never tries a list of random instances after a failure.
 - **Third-party exposure.** A Redlib instance can see request paths, headers and
   your IP address. Its operator's terms and privacy policy apply.
 - **No broad live success claim.** The parsers are verified against synthetic
@@ -172,8 +172,8 @@ redlib_instance = "https://your-redlib-instance.example"  # redlib only
 Or for one session:
 
 ```bash
-reddtty --provider old-reddit
-reddtty --provider redlib --redlib-instance https://your-redlib-instance.example
+reddttytui --provider old-reddit
+reddttytui --provider redlib --redlib-instance https://your-redlib-instance.example
 ```
 
 Redlib instance URLs are validated: HTTP(S), a host, no embedded credentials,
@@ -197,7 +197,7 @@ Endpoints (all `GET`, all on `https://oauth.reddit.com` unless noted):
 | Token | `https://www.reddit.com/api/v1/access_token` (POST, Basic auth) |
 
 Every read request adds `raw_json=1` so links and bodies are not HTML-escaped.
-Listing requests use Reddit's opaque `after` cursor and `limit`; ReddTTY never
+Listing requests use Reddit's opaque `after` cursor and `limit`; ReddTTYtui never
 assumes numeric pages.
 
 ### Authentication
@@ -207,7 +207,7 @@ Supported grants:
 1. **`client_credentials`** (app-only, public read data), when a client id and
    secret are configured and the app is approved.
 2. **`refresh_token`** (user-context read access), when a refresh token is
-   supplied. The requested scope in ReddTTY is `read`.
+   supplied. The requested scope in ReddTTYtui is `read`.
 
 Security properties:
 
@@ -218,13 +218,13 @@ Security properties:
   the config file. Environment variables override config values.
 - An access token is refreshed once after a `401`, then the request fails with an
   explicit authentication error. There is no infinite retry loop.
-- ReddTTY does not implement the interactive authorization-code browser flow
+- ReddTTYtui does not implement the interactive authorization-code browser flow
   yet. Live user-context use requires supplying a refresh token obtained through
   Reddit's documented OAuth flow.
 
 ### Rate limiting
 
-- Before a request, ReddTTY checks whether a previous `429` or exhausted
+- Before a request, ReddTTYtui checks whether a previous `429` or exhausted
   window put it into a cooldown.
 - `x-ratelimit-remaining == 0` sets a cooldown until `x-ratelimit-reset`.
 - `429` uses `Retry-After` (or `x-ratelimit-reset`) and reports the wait to the
@@ -266,18 +266,18 @@ available data, and never claims a live connection that does not exist.
    export REDDTTY_REDDIT_CLIENT_ID="existing-approved-client-id"
    export REDDTTY_REDDIT_CLIENT_SECRET="existing-approved-client-secret"
    export REDDTTY_REDDIT_REFRESH_TOKEN="optional-existing-refresh-token"
-   export REDDTTY_REDDIT_USER_AGENT="reddtty/0.1.0 (terminal reader; contact: you@example.com)"
+   export REDDTTY_REDDIT_USER_AGENT="reddttytui/0.1.0 (terminal reader; contact: you@example.com)"
    ```
-5. Run `reddtty --diagnostics` and confirm credentials are reported as
+5. Run `reddttytui --diagnostics` and confirm credentials are reported as
    configured (values are never printed), provider mode is live, and the image
    protocol is the expected one.
 
 Legacy `THREADLINE_*` environment variable names are accepted only as a
 fallback when the corresponding `REDDTTY_*` variable is absent. The new name
-always wins. Legacy user-agent strings are normalized to the ReddTTY name.
-6. Run `reddtty`.
+always wins. Legacy user-agent strings are normalized to the ReddTTYtui name.
+6. Run `reddttytui`.
 7. If Reddit denies access or the endpoint has been retired, read the error.
-   ReddTTY does not attempt to work around access controls or restore access
+   ReddTTYtui does not attempt to work around access controls or restore access
    through unofficial means.
 
 You can also place credentials in the config file under `[reddit]`, but the file
@@ -294,7 +294,7 @@ is plain text. Environment variables are safer. The config file is written with
   third-party service is contacted.
 - Logs contain provider errors and image URLs but never tokens or secrets. URLs
   are sanitised before logging.
-- Removing or deleted posts are rendered as placeholders; ReddTTY does not
+- Removing or deleted posts are rendered as placeholders; ReddTTYtui does not
   retain inaccessible Reddit content in a disk cache.
 
 ## Honest status

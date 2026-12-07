@@ -76,9 +76,9 @@ jobs:
           set -euo pipefail
           OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
           ARCH="$(uname -m)"
-          ASSET="reddtty-${OS}-${ARCH}.tar.gz"
+          ASSET="reddttytui-${OS}-${ARCH}.tar.gz"
           mkdir -p dist
-          cp target/release/reddtty dist/
+          cp target/release/reddttytui dist/
           cp README.md LICENSE dist/
           cp -R configs dist/
           cp -R docs dist/
@@ -99,7 +99,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: reddtty-${{ runner.os }}-${{ runner.arch }}
+          name: reddttytui-${{ runner.os }}-${{ runner.arch }}
           path: |
             ${{ env.ASSET }}
             ${{ env.ASSET }}.sha256
@@ -119,7 +119,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: artifacts
-          pattern: reddtty-*
+          pattern: reddttytui-*
           merge-multiple: true
       - name: Create or update release
         env:
@@ -133,7 +133,7 @@ jobs:
           else
             gh release create "$TAG" artifacts/*.tar.gz artifacts/*.sha256 \
               --repo "$GITHUB_REPOSITORY" \
-              --title "ReddTTY $TAG" \
+              --title "ReddTTYtui $TAG" \
               --generate-notes \
               --verify-tag
           fi

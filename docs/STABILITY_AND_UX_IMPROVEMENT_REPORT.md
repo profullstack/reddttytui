@@ -1,7 +1,7 @@
 # Stability and UX improvement report
 
 Date: **2026-11-26**  
-Scope: ReddTTY 0.1.1 working tree (post-`v0.1.1` UI work on `main`)  
+Scope: ReddTTYtui 0.1.1 working tree (post-`v0.1.1` UI work on `main`)  
 Method: static inspection, targeted regression tests, `TestBackend` renders,
 local mock HTTP servers, the release binary through a real PTY, and the existing
 protocol probe. No live Reddit account, write action or public-instance
@@ -127,7 +127,7 @@ No performance numbers are reported because no profiling was performed.
 - **Feed line scrolling inside a card taller than the viewport** is not
   implemented; users can open the post to read the full body. This is the main
   remaining reading-flow limitation.
-- **Concurrent ReddTTY processes** can still overwrite each other’s latest
+- **Concurrent ReddTTYtui processes** can still overwrite each other’s latest
   library/config changes (last writer wins). Files are never torn or truncated.
 - **Corrupt config** is preserved and backed up, but the app continues with
   defaults and may replace it after an explicit user save. The library has a

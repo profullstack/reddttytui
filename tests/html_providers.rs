@@ -10,13 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use reddtty::error::ProviderError;
-use reddtty::models::{
+use reddttytui::error::ProviderError;
+use reddttytui::models::{
     CommentSort, FeedRequest, FeedSort, FeedSpec, PostContent, SearchScope, TopRange,
 };
-use reddtty::providers::ContentProvider;
-use reddtty::providers::html::client::HtmlClientConfig;
-use reddtty::providers::html::{OldRedditProvider, RedlibProvider};
+use reddttytui::providers::ContentProvider;
+use reddttytui::providers::html::client::HtmlClientConfig;
+use reddttytui::providers::html::{OldRedditProvider, RedlibProvider};
 
 const OLD_FEED: &str = include_str!("../fixtures/html/old_reddit_feed.html");
 const OLD_COMMENTS: &str = include_str!("../fixtures/html/old_reddit_comments.html");
@@ -175,13 +175,13 @@ where
 }
 
 fn old_provider(server: &MockServer, allow_network: bool) -> OldRedditProvider {
-    let mut config = HtmlClientConfig::new(&server.base, "reddtty/0.1.0 (tests)");
+    let mut config = HtmlClientConfig::new(&server.base, "reddttytui/0.1.0 (tests)");
     config.allow_network = allow_network;
     OldRedditProvider::new(config).unwrap()
 }
 
 fn redlib_provider(server: &MockServer, allow_network: bool) -> RedlibProvider {
-    let mut config = HtmlClientConfig::new(&server.base, "reddtty/0.1.0 (tests)");
+    let mut config = HtmlClientConfig::new(&server.base, "reddttytui/0.1.0 (tests)");
     config.allow_network = allow_network;
     RedlibProvider::new(config).unwrap()
 }
@@ -226,7 +226,7 @@ async fn old_reddit_feed_pagination_and_user_agent() {
     assert!(requests[0].path.contains("/new/"));
     assert!(requests[1].path.contains("after=t3_next"));
     let ua = requests[0].header("user-agent").unwrap_or("");
-    assert!(ua.contains("reddtty"));
+    assert!(ua.contains("reddttytui"));
     assert_eq!(
         requests[0].header("accept").unwrap_or(""),
         "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"

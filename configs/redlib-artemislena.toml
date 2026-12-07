@@ -1,4 +1,4 @@
-# ReddTTY configuration — Redlib via red.artemislena.eu
+# ReddTTYtui configuration — Redlib via red.artemislena.eu
 #
 # Manual smoke test on 2026-11-24 passed:
 # - Home feed loaded (25 posts)
@@ -16,7 +16,7 @@
 # - Live HTML access is explicitly enabled below. Keep it enabled only if you
 #   accept the instance's terms and Reddit's access rules.
 # - The instance may rate-limit or block individual listings later.
-#   ReddTTY does not rotate instances or bypass access controls.
+#   ReddTTYtui does not rotate instances or bypass access controls.
 
 favorites = []
 recent = []
@@ -51,7 +51,7 @@ client_id = ""
 client_secret = ""
 refresh_token = ""
 username = ""
-user_agent = "reddtty/0.1.0 (terminal Reddit reader; +https://example.invalid/reddtty)"
+user_agent = "reddttytui/0.1.0 (terminal Reddit reader; +https://example.invalid/reddttytui)"
 use_environment = true
 
 [provider]

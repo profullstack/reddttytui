@@ -1,8 +1,8 @@
 # Architecture
 
-ReddTTY is split into a small binary and a testable library. The binary owns
+ReddTTYtui is split into a small binary and a testable library. The binary owns
 process/terminal lifecycle and the async loop; everything else lives in
-`reddtty::*` so integration tests can drive the same code.
+`reddttytui::*` so integration tests can drive the same code.
 
 ## Module map
 
@@ -84,7 +84,7 @@ about Ratatui.
 - **Breadcrumbs** are derived from the navigation stack and shown in the top
   bar. The last feed/sort is stored in `library.toml` and restored when no CLI
   feed override is present.
-- **Terminal title** follows `ReddTTY — <breadcrumb>` and is reset on exit.
+- **Terminal title** follows `ReddTTYtui — <breadcrumb>` and is reset on exit.
 - **Accessibility**: `--no-color`/`NO_COLOR` forces the mono theme for the
   session, high-contrast and monochrome themes are selectable, and reduced motion
   keeps spinners static. Full ASCII-glyph replacement is still future work.
@@ -184,7 +184,7 @@ HTML request flow (off Old Reddit or a user-selected Redlib instance):
 App request (FeedRequest/Post/Comments)
   → provider builds a source URL (sort path, top range, search query)
   → HtmlClient checks same-origin + allow_network
-  → GET with ReddTTY User-Agent and Accept: text/html
+  → GET with ReddTTYtui User-Agent and Accept: text/html
   → status/content-type/size checks
   → provider-specific parser (scraper + static CSS selectors)
   → normalise into Post/Comment/Subreddit models
@@ -204,7 +204,7 @@ Key rules:
 - Comment trees are rebuilt recursively. Parents are assigned only from the
   actual nested listing; the parser never infers a parent from a flat list.
 - **Redlib routes are not Old Reddit routes.** Redlib's front page has no
-  `/new` route; ReddTTY uses `/r/popular/<sort>` for Home/Popular and
+  `/new` route; ReddTTYtui uses `/r/popular/<sort>` for Home/Popular and
   `/r/<sub>/<sort>` for subreddits (no trailing slash). Old Reddit keeps
   `/new/` and `/r/<sub>/<sort>/`.
 - `after` is the source's own next-page URL, verified to stay on the configured
@@ -214,9 +214,9 @@ Key rules:
 
 ### Configuration migration and environment compatibility
 
-- Default config is `${XDG_CONFIG_HOME:-$HOME/.config}/reddtty/config.toml`
-  (Windows: `%APPDATA%\reddtty\config.toml`). Cache/logs use
-  `reddtty` under the platform cache root.
+- Default config is `${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui/config.toml`
+  (Windows: `%APPDATA%\reddttytui\config.toml`). Cache/logs use
+  `reddttytui` under the platform cache root.
 - On first run without an explicit `--config`, if the new config is absent and
   a legacy `threadline` config exists (`~/.config/threadline` or the old macOS
   Application Support location), it is copied to the new directory with mode
@@ -224,7 +224,7 @@ Key rules:
   overwritten; a second run is a no-op.
 - Environment lookup prefers `REDDTTY_*`; the old `THREADLINE_*` names are a
   fallback only. Credentials are never logged, and legacy user-agent strings are
-  normalized to the ReddTTY brand.
+  normalized to the ReddTTYtui brand.
 
 ### Request identity and stale results
 
@@ -278,7 +278,7 @@ loaded pages is a first-class requirement. `Esc` pops; `Enter` pushes.
 ## Feed scrolling with variable card heights
 
 Cards have different heights (title wrapping, body preview, optional image).
-ReddTTY computes each card's height once per width/compact mode change and
+ReddTTYtui computes each card's height once per width/compact mode change and
 caches `Vec<u16>` heights. Prefix sums give card start positions.
 
 - The scroll offset is expressed in content lines but **snapped to card
@@ -406,7 +406,7 @@ request(original_url, fetch_url, w, h)
 ## Terminal lifecycle and safety
 
 - `ratatui::try_init()` enters the alternate screen and installs its panic hook.
-  ReddTTY installs a hook before that which disables mouse capture, shows the
+  ReddTTYtui installs a hook before that which disables mouse capture, shows the
   cursor and logs the panic; Ratatui's hook restores raw mode/alternate screen.
 - A `SessionGuard` disables mouse capture, shows the cursor and calls
   `try_restore()` on normal exit.

@@ -4,25 +4,25 @@ use std::sync::Arc;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui_image::picker::Picker;
-use reddtty::app::gallery::GalleryView;
-use reddtty::app::post::PostView;
-use reddtty::app::{App, Focus, View};
-use reddtty::config::Settings;
-use reddtty::event::ViewId;
-use reddtty::media::ImageManager;
-use reddtty::models::{
+use reddttytui::app::gallery::GalleryView;
+use reddttytui::app::post::PostView;
+use reddttytui::app::{App, Focus, View};
+use reddttytui::config::Settings;
+use reddttytui::event::ViewId;
+use reddttytui::media::ImageManager;
+use reddttytui::models::{
     Comment, CommentSort, FeedRequest, FeedSort, FeedSpec, Post, Subreddit, TopRange,
 };
-use reddtty::providers::ContentProvider;
-use reddtty::providers::demo::DemoProvider;
-use reddtty::ui;
+use reddttytui::providers::ContentProvider;
+use reddttytui::providers::demo::DemoProvider;
+use reddttytui::ui;
 use tokio::sync::mpsc::unbounded_channel;
 
 fn test_config_path() -> PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static COUNTER: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-test-{}-{}",
+        "reddttytui-test-{}-{}",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
@@ -371,7 +371,7 @@ async fn help_and_search_modals_fit_small_screens() {
         let terminal = draw(&mut app, w, h);
         let text = screen(&terminal);
         assert!(text.contains("Keyboard Shortcuts"));
-        assert!(matches!(app.modal, Some(reddtty::app::Modal::Help(_))));
+        assert!(matches!(app.modal, Some(reddttytui::app::Modal::Help(_))));
 
         app.modal = None;
         app.open_search_modal();
@@ -514,7 +514,7 @@ async fn mouse_click_selects_and_double_click_opens_post() {
     let rect = app
         .hit_map
         .iter()
-        .find(|area| area.target == reddtty::app::hit::HitTarget::FeedPost(1))
+        .find(|area| area.target == reddttytui::app::hit::HitTarget::FeedPost(1))
         .map(|area| area.rect)
         .expect("second card should be visible");
     let (x, y) = (rect.x + 4, rect.y + 2);
@@ -543,7 +543,7 @@ async fn mouse_wheel_scrolls_feed() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddtty::app::hit::HitTarget::Pane(reddtty::app::hit::Pane::FeedList)
+            area.target == reddttytui::app::hit::HitTarget::Pane(reddttytui::app::hit::Pane::FeedList)
         })
         .map(|area| area.rect)
         .expect("feed pane hitbox");
@@ -568,7 +568,7 @@ async fn mouse_sidebar_click_navigates() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddtty::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
+            area.target == reddttytui::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
         })
         .map(|area| area.rect)
         .expect("r/rust sidebar entry");
@@ -591,7 +591,7 @@ async fn mouse_sort_tab_changes_sort() {
     let rect = app
         .hit_map
         .iter()
-        .find(|area| area.target == reddtty::app::hit::HitTarget::FeedSort(FeedSort::New))
+        .find(|area| area.target == reddttytui::app::hit::HitTarget::FeedSort(FeedSort::New))
         .map(|area| area.rect)
         .expect("New sort tab");
     app.handle_mouse(crossterm::event::MouseEvent {
@@ -659,7 +659,7 @@ async fn mouse_double_click_comment_collapses() {
     let rect = app
         .hit_map
         .iter()
-        .find(|area| area.target == reddtty::app::hit::HitTarget::CommentRow(index))
+        .find(|area| area.target == reddttytui::app::hit::HitTarget::CommentRow(index))
         .map(|area| area.rect)
         .expect("comment hitbox");
     let (x, y) = (rect.x + 3, rect.y);
@@ -706,7 +706,7 @@ async fn mouse_gallery_arrows_change_image() {
     let rect = app
         .hit_map
         .iter()
-        .find(|area| area.target == reddtty::app::hit::HitTarget::GalleryNext)
+        .find(|area| area.target == reddttytui::app::hit::HitTarget::GalleryNext)
         .map(|area| area.rect)
         .expect("gallery next hitbox");
     app.handle_mouse(crossterm::event::MouseEvent {
@@ -750,7 +750,7 @@ async fn gallery_zoom_pan_and_thumbnail_strip_work() {
     let thumb = app
         .hit_map
         .iter()
-        .find(|area| area.target == reddtty::app::hit::HitTarget::GalleryThumb(1))
+        .find(|area| area.target == reddttytui::app::hit::HitTarget::GalleryThumb(1))
         .map(|area| area.rect)
         .expect("thumbnail hitbox");
     app.handle_mouse(crossterm::event::MouseEvent {
@@ -926,9 +926,9 @@ async fn status_bar_never_clips_quit_hint_at_common_widths() {
 #[tokio::test]
 async fn clipped_post_card_never_paints_over_bottom_border() {
     use ratatui::layout::Rect;
-    use reddtty::models::PostContent;
-    use reddtty::ui::theme::Theme;
-    use reddtty::ui::widgets::post_card;
+    use reddttytui::models::PostContent;
+    use reddttytui::ui::theme::Theme;
+    use reddttytui::ui::widgets::post_card;
 
     let (tx, _rx) = unbounded_channel();
     let settings = settings();
@@ -1034,7 +1034,7 @@ async fn tiny_layout_keeps_demo_badge_and_admits_hidden_help() {
 async fn favorite_removal_confirmation_is_rendered() {
     let (mut app, _provider, _posts) = app_with_posts(100, 30).await;
     app.settings.favorites.push("rust".into());
-    app.focus = reddtty::app::Focus::Sidebar;
+    app.focus = reddttytui::app::Focus::Sidebar;
     let index = app
         .sidebar_entries()
         .iter()
@@ -1054,14 +1054,14 @@ async fn favorite_removal_confirmation_is_rendered() {
 async fn top_bar_shows_html_provider_and_error_status() {
     let (mut app, _provider, _posts) = app_with_posts(120, 30).await;
     app.provider_label = "OLD REDDIT".into();
-    app.provider_status = Some(reddtty::providers::ProviderStatus::AccessDenied);
+    app.provider_status = Some(reddttytui::providers::ProviderStatus::AccessDenied);
     let terminal = draw(&mut app, 120, 30);
     let text = screen(&terminal);
     assert!(text.contains("OLD REDDIT"), "{text}");
     assert!(text.contains("Access denied"), "{text}");
     assert!(!text.contains("DEMO"), "{text}");
 
-    app.provider_status = Some(reddtty::providers::ProviderStatus::HtmlStructureChanged);
+    app.provider_status = Some(reddttytui::providers::ProviderStatus::HtmlStructureChanged);
     let terminal = draw(&mut app, 120, 30);
     let text = screen(&terminal);
     assert!(text.contains("HTML changed"), "{text}");
@@ -1077,7 +1077,7 @@ async fn top_bar_shows_html_provider_and_error_status() {
 async fn narrow_top_bar_keeps_provider_badge_over_help() {
     let (mut app, _provider, _posts) = app_with_posts(60, 20).await;
     app.provider_label = "REDLIB · redlib.hbubli.cc".into();
-    app.provider_status = Some(reddtty::providers::ProviderStatus::LoginRequired);
+    app.provider_status = Some(reddttytui::providers::ProviderStatus::LoginRequired);
     let terminal = draw(&mut app, 60, 20);
     let text = screen(&terminal);
     assert!(text.contains("REDLIB"), "{text}");
@@ -1092,7 +1092,7 @@ async fn long_provider_error_wraps_instead_of_truncating_feedback() {
         feed.posts.clear();
         feed.loading_initial = false;
         feed.error = Some(
-            "New is not available for Home from REDLIB right now. The source's Reddit backend refused this listing (access denied or CAPTCHA). Other sorts such as Hot may still work. Try another sort or a different permitted source; ReddTTY does not bypass access controls or switch instances automatically."
+            "New is not available for Home from REDLIB right now. The source's Reddit backend refused this listing (access denied or CAPTCHA). Other sorts such as Hot may still work. Try another sort or a different permitted source; ReddTTYtui does not bypass access controls or switch instances automatically."
                 .into(),
         );
     }
@@ -1116,7 +1116,7 @@ async fn notifications_remain_visible_over_modals() {
     let (mut app, _provider, _posts) = app_with_posts(120, 36).await;
     app.open_settings();
     app.notify(
-        reddtty::app::NoticeKind::Error,
+        reddttytui::app::NoticeKind::Error,
         "Could not save settings: disk full",
     );
     let terminal = draw(&mut app, 120, 36);
@@ -1227,7 +1227,7 @@ async fn info_drawer_works_without_the_wide_right_panel() {
         crossterm::event::KeyCode::Char('i'),
         crossterm::event::KeyModifiers::NONE,
     ));
-    assert!(matches!(app.modal, Some(reddtty::app::Modal::Info(_))));
+    assert!(matches!(app.modal, Some(reddttytui::app::Modal::Info(_))));
     let terminal = draw(&mut app, 100, 30);
     let text = screen(&terminal);
     assert!(text.contains("ABOUT"), "{text}");
@@ -1284,7 +1284,7 @@ async fn source_health_screen_shows_current_source_and_actions() {
         crossterm::event::KeyCode::Enter,
         crossterm::event::KeyModifiers::NONE,
     ));
-    assert!(matches!(app.modal, Some(reddtty::app::Modal::Source(_))));
+    assert!(matches!(app.modal, Some(reddttytui::app::Modal::Source(_))));
     let terminal = draw(&mut app, 110, 34);
     let text = screen(&terminal);
     assert!(text.contains("Source health"), "{text}");
@@ -1309,7 +1309,7 @@ async fn filters_screen_lists_local_rules() {
         crossterm::event::KeyCode::Enter,
         crossterm::event::KeyModifiers::NONE,
     ));
-    assert!(matches!(app.modal, Some(reddtty::app::Modal::Filters(_))));
+    assert!(matches!(app.modal, Some(reddttytui::app::Modal::Filters(_))));
     let terminal = draw(&mut app, 110, 34);
     let text = screen(&terminal);
     assert!(text.contains("Local filters"), "{text}");
@@ -1346,7 +1346,7 @@ async fn command_palette_filters_commands_on_screen() {
 #[tokio::test]
 async fn all_themes_render_without_losing_the_brand() {
     let (mut app, _provider, _posts) = app_with_posts(100, 30).await;
-    for theme in reddtty::config::ThemeMode::ALL {
+    for theme in reddttytui::config::ThemeMode::ALL {
         app.settings.general.theme = theme;
         let terminal = draw(&mut app, 100, 30);
         let text = screen(&terminal);
@@ -1389,9 +1389,9 @@ async fn theme_picker_lists_all_themes() {
 #[tokio::test]
 async fn config_picker_keeps_every_source_reachable_at_80x24() {
     let (mut app, _provider, _posts) = app_with_posts(80, 24).await;
-    app.modal = Some(reddtty::app::modal::Modal::ConfigPicker(
-        reddtty::app::modal::ConfigPickerModal {
-            selected: reddtty::config::presets::PRESETS.len(),
+    app.modal = Some(reddttytui::app::modal::Modal::ConfigPicker(
+        reddttytui::app::modal::ConfigPickerModal {
+            selected: reddttytui::config::presets::PRESETS.len(),
             active: None,
         },
     ));
@@ -1405,7 +1405,7 @@ async fn config_picker_keeps_every_source_reachable_at_80x24() {
 #[tokio::test]
 async fn bookmark_list_labels_offline_comment_limits_and_search() {
     let (mut app, _provider, _posts) = app_with_posts(100, 30).await;
-    let mut saved = reddtty::models::Post {
+    let mut saved = reddttytui::models::Post {
         id: "saved1".into(),
         subreddit: "rust".into(),
         author: "alice".into(),
@@ -1415,7 +1415,7 @@ async fn bookmark_list_labels_offline_comment_limits_and_search() {
         score: 1,
         num_comments: 12,
         permalink: "/r/rust/comments/saved1".into(),
-        content: reddtty::models::PostContent::Text,
+        content: reddttytui::models::PostContent::Text,
         flair: None,
         nsfw: false,
         spoiler: false,
@@ -1446,7 +1446,7 @@ async fn tall_feed_cards_render_partial_fragments_without_corruption() {
             if let Some(post) = feed.posts.first_mut() {
                 post.body =
                     "A very long body used to force a card taller than the viewport. ".repeat(40);
-                post.content = reddtty::models::PostContent::Text;
+                post.content = reddttytui::models::PostContent::Text;
             }
             feed.heights_dirty = true;
         }
@@ -1473,7 +1473,7 @@ async fn corrupt_config_recovery_row_is_rendered_and_selected() {
     let (mut app, _provider, _posts) = app_with_posts(80, 24).await;
     app.config_corrupt = true;
     app.open_settings();
-    if let Some(reddtty::app::modal::Modal::Settings(modal)) = &mut app.modal {
+    if let Some(reddttytui::app::modal::Modal::Settings(modal)) = &mut app.modal {
         modal.selected = 7;
     }
     app.settings_cursor = 7;
@@ -1498,7 +1498,7 @@ async fn confirm_modal_exposes_yes_and_no_hitboxes() {
     let yes = app
         .hit_map
         .iter()
-        .find(|area| matches!(area.target, reddtty::app::hit::HitTarget::ConfirmYes));
+        .find(|area| matches!(area.target, reddttytui::app::hit::HitTarget::ConfirmYes));
     assert!(yes.is_some(), "confirm yes hitbox missing");
 }
 
@@ -1507,7 +1507,7 @@ async fn modal_footer_survives_a_visible_notification() {
     let (mut app, _provider, _posts) = app_with_posts(80, 24).await;
     app.open_bookmarks();
     app.notify(
-        reddtty::app::NoticeKind::Error,
+        reddttytui::app::NoticeKind::Error,
         "Could not save settings: disk full",
     );
     let terminal = draw(&mut app, 80, 24);
@@ -1526,7 +1526,7 @@ async fn real_long_image_post_card_exceeds_a_short_viewport_and_scrolls() {
     post.title =
         "A deliberately long title with wide 漢字 and enough words to wrap across lines".into();
     post.body = "Paragraph one with **Markdown**, `code`, and wide 漢字. ".repeat(30);
-    post.content = reddtty::models::PostContent::Image {
+    post.content = reddttytui::models::PostContent::Image {
         url: "demo://img/aurora.png".into(),
     };
     app.settings.images.enabled = true;
@@ -1572,7 +1572,7 @@ async fn real_long_image_post_card_exceeds_a_short_viewport_and_scrolls() {
 async fn settings_scrolls_to_a_selected_row_on_a_short_terminal() {
     let (mut app, _provider, _posts) = app_with_posts(80, 17).await;
     app.open_settings();
-    if let Some(reddtty::app::modal::Modal::Settings(modal)) = &mut app.modal {
+    if let Some(reddttytui::app::modal::Modal::Settings(modal)) = &mut app.modal {
         modal.selected = 6;
     }
     app.settings_cursor = 6;

@@ -109,7 +109,7 @@ cargo run --release -- --config configs/redlib-zanity.toml
 Or with an already-built binary:
 
 ```bash
-./target/release/reddtty --config configs/redlib-zanity.toml
+./target/release/reddttytui --config configs/redlib-zanity.toml
 ```
 
 ## Install a config as your normal config
@@ -118,34 +118,34 @@ The default config path depends on the platform:
 
 | Platform | Path |
 |---|---|
-| macOS | `${XDG_CONFIG_HOME:-$HOME/.config}/reddtty/config.toml` |
-| Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/reddtty/config.toml` |
-| Windows | `%APPDATA%\reddtty\config.toml` |
+| macOS | `${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui/config.toml` |
+| Linux | `${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui/config.toml` |
+| Windows | `%APPDATA%\reddttytui\config.toml` |
 
 macOS and Linux (replace the source file if you prefer `safereddit.toml`):
 
 ```bash
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/reddtty"
-cp configs/redlib-zanity.toml "${XDG_CONFIG_HOME:-$HOME/.config}/reddtty/config.toml"
-chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/reddtty/config.toml"
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui"
+cp configs/redlib-zanity.toml "${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui/config.toml"
+chmod 600 "${XDG_CONFIG_HOME:-$HOME/.config}/reddttytui/config.toml"
 ```
 
-On macOS this is normally `~/.config/reddtty/config.toml`; it deliberately
+On macOS this is normally `~/.config/reddttytui/config.toml`; it deliberately
 does **not** use `~/Library/Application Support` anymore. Older `threadline`
 configs (including the old macOS Application Support location) are migrated
-automatically on first run if no `reddtty` config exists.
+automatically on first run if no `reddttytui` config exists.
 
 Windows PowerShell:
 
 ```powershell
-New-Item -ItemType Directory -Force "$env:APPDATA\reddtty"
-Copy-Item configs\redlib-zanity.toml "$env:APPDATA\reddtty\config.toml"
+New-Item -ItemType Directory -Force "$env:APPDATA\reddttytui"
+Copy-Item configs\redlib-zanity.toml "$env:APPDATA\reddttytui\config.toml"
 ```
 
 Then run:
 
 ```bash
-reddtty
+reddttytui
 ```
 
 ## Instances checked
@@ -175,7 +175,7 @@ added as `redlib-utilibre.toml`.
   see your request paths, headers and IP address.
 - Redlib is not Reddit's official Data API, and these configs do not grant any
   Reddit access rights. Check the instance's terms and Reddit's access rules.
-- An instance may rate-limit or block a listing. ReddTTY shows the error and
+- An instance may rate-limit or block a listing. ReddTTYtui shows the error and
   does not switch instances, scrape around the block, or fall back to demo data
   silently.
 - `default_sort = "hot"` is intentional: Redlib HTML has no "best" listing.

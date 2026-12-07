@@ -57,8 +57,8 @@ cargo build --release --example stress
   default feed/sort repair, favorites, recent de-duplication, save/load
   round-trip, credential precedence, protocol aliases, provider selection,
   HTML-network opt-in default, Redlib instance URL validation and the
-  XDG-style `~/.config/reddtty` default on macOS/Linux.
-- ReddTTY migration: legacy settings are copied only when no new config exists;
+  XDG-style `~/.config/reddttytui` default on macOS/Linux.
+- ReddTTYtui migration: legacy settings are copied only when no new config exists;
   existing new configs are never overwritten; the old file is not deleted;
   migration is idempotent; broken/unreadable legacy data is handled without
   panic; destination failures leave the legacy file intact; favorites/theme
@@ -264,7 +264,7 @@ cargo build --release --example stress
 ## 2. Manual/PTY verification
 
 Harness: [`scripts/pty_verify.py`](../scripts/pty_verify.py). It starts the
-**release binary** in an isolated tmux socket (`-L reddtty-verify`), sends
+**release binary** in an isolated tmux socket (`-L reddttytui-verify`), sends
 real keystrokes, captures real screen contents and asserts on what a user would
 see. Latest result:
 
@@ -430,13 +430,13 @@ The encoder probe and PTY pass cover the terminal-facing path separately.
   instances returned 429, Cloudflare 403, a bot challenge, or 403 text.
   These are third-party instances, not endorsements, not stability guarantees,
   and not part of CI. A blocked sort shows `Access denied` with an explanation;
-  ReddTTY does not substitute Hot, rotate instances or bypass access controls.
+  ReddTTYtui does not substitute Hot, rotate instances or bypass access controls.
 - **Fixtures are synthetic.** They model the documented Old Reddit `thing`/
   `sitetable`/`title`/`author`/`comments`/`score` classes and Redlib `post`/
   `post_title`/`post_author`/`post_subreddit`/`post_score`/`post_comments`/
   `thread`/`comment` classes. This proves the parser logic, not that today's live
   sites emit exactly these documents.
-- **No load-more-comments HTML flow.** ReddTTY does not call Reddit's
+- **No load-more-comments HTML flow.** ReddTTYtui does not call Reddit's
   `/api/morechildren` for an HTML provider and does not invent a mechanism. A
   page's own nested replies are parsed; unsupported expansion is visible as a
   normal error rather than a fake success.
@@ -471,7 +471,7 @@ feed/sort/comment check.
    environment (Screen Recording permission is unavailable). Detection and
    encoded sequences are proven; half-blocks are visually verified. `Auto`
    uses half-blocks on iTerm2 because both native/Kitty paths blanked there.
-3. Third-party Redlib instances can see requests and IP addresses; ReddTTY
+3. Third-party Redlib instances can see requests and IP addresses; ReddTTYtui
    does not rotate instances or verify their policies.
 4. Sixel residue may persist after closing the viewer in some terminals.
 5. Very narrow layouts truncate aggressively; help lists only a subset and now

@@ -207,7 +207,7 @@ pub struct RedditSettings {
     pub use_environment: bool,
 }
 
-/// Which content source ReddTTY uses.
+/// Which content source ReddTTYtui uses.
 ///
 /// `Auto` preserves the historical behaviour: use Reddit OAuth when
 /// credentials are configured, otherwise fall back to the embedded demo data.
@@ -421,13 +421,13 @@ fn normalize_migrated_user_agent(path: &Path) {
 fn normalize_legacy_user_agent(value: &str) -> String {
     value
         .replace("THREADLINE", "REDDTTY")
-        .replace("Threadline", "ReddTTY")
-        .replace("threadline", "reddtty")
+        .replace("Threadline", "ReddTTYtui")
+        .replace("threadline", "reddttytui")
 }
 
 pub fn default_user_agent() -> String {
     format!(
-        "reddtty/{} (terminal Reddit reader; +https://example.invalid/reddtty)",
+        "reddttytui/{} (terminal Reddit reader; +https://example.invalid/reddttytui)",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -441,8 +441,8 @@ pub struct RedditCredentials {
     pub user_agent: String,
 }
 
-const APP_DIR: &str = "reddtty";
-const LEGACY_APP_DIR: &str = "threadline";
+const APP_DIR: &str = "reddttytui";
+const LEGACY_APP_DIRS: &[&str] = &["reddtty", "threadline"];
 
 impl Settings {
     fn config_root() -> PathBuf {
@@ -466,7 +466,7 @@ impl Settings {
 
     pub fn config_dir() -> PathBuf {
         // Use the XDG-style location on macOS as well as Linux so the same
-        // `~/.config/reddtty/config.toml` path works across Unix systems.
+        // `~/.config/reddttytui/config.toml` path works across Unix systems.
         // Windows keeps its conventional roaming AppData location.
         Self::config_root().join(APP_DIR)
     }
@@ -481,19 +481,15 @@ impl Settings {
             .join(APP_DIR)
     }
 
-    /// Legacy directories from before the ReddTTY rename. They are only read
+    /// Legacy directories from before the ReddTTYtui rename. They are only read
     /// for a one-time settings migration; they are never used after the new
     /// directory exists.
     pub fn legacy_config_dirs() -> Vec<PathBuf> {
-        let mut dirs = vec![Self::config_root().join(LEGACY_APP_DIR)];
+        let mut dirs: Vec<PathBuf> = LEGACY_APP_DIRS.iter().map(|d| Self::config_root().join(d)).collect();
         #[cfg(target_os = "macos")]
         {
             if let Some(home) = dirs::home_dir() {
-                dirs.push(
-                    home.join("Library")
-                        .join("Application Support")
-                        .join(LEGACY_APP_DIR),
-                );
+                for d in LEGACY_APP_DIRS { dirs.push(home.join("Library").join("Application Support").join(d)); }
             }
         }
         dirs.sort();
@@ -695,8 +691,8 @@ impl Settings {
             warnings.push("Empty user_agent replaced with the default.".into());
             self.reddit.user_agent = default_user_agent();
         }
-        if !self.reddit.user_agent.contains("reddtty") {
-            warnings.push("user_agent should identify ReddTTY and a contact URL/username.".into());
+        if !self.reddit.user_agent.contains("reddttytui") {
+            warnings.push("user_agent should identify ReddTTYtui and a contact URL/username.".into());
         }
 
         let instance = self.provider.html.redlib_instance.trim().to_string();
@@ -770,7 +766,7 @@ impl Settings {
         };
         if disk_revision != self.revision {
             return Err(format!(
-                "Configuration was changed by another ReddTTY process (disk revision {disk_revision}, this session {}). Reopen ReddTTY to reload it.",
+                "Configuration was changed by another ReddTTYtui process (disk revision {disk_revision}, this session {}). Reopen ReddTTYtui to reload it.",
                 self.revision
             ));
         }
@@ -981,7 +977,7 @@ max_cache_mb = 32
 
     #[test]
     fn invalid_config_falls_back_with_warning() {
-        let dir = std::env::temp_dir().join(format!("reddtty-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-test-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("broken.toml");
         std::fs::write(&path, "this is not toml [[[").unwrap();
@@ -1040,7 +1036,7 @@ max_cache_mb = 32
 
     #[test]
     fn save_and_load_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("reddtty-save-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-save-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("config.toml");
         let mut s = Settings::default();
@@ -1058,7 +1054,7 @@ max_cache_mb = 32
     #[test]
     fn legacy_library_copy_never_overwrites_and_uses_private_mode() {
         let dir = std::env::temp_dir().join(format!(
-            "reddtty-library-migrate-{}-{}",
+            "reddttytui-library-migrate-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1092,7 +1088,7 @@ max_cache_mb = 32
     #[test]
     fn non_utf8_config_is_backed_up_before_recovery() {
         let dir = std::env::temp_dir().join(format!(
-            "reddtty-nonutf8-{}-{}",
+            "reddttytui-nonutf8-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1115,7 +1111,7 @@ max_cache_mb = 32
     #[test]
     fn stale_config_session_cannot_overwrite_a_newer_one() {
         let dir = std::env::temp_dir().join(format!(
-            "reddtty-config-conflict-{}-{}",
+            "reddttytui-config-conflict-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1132,7 +1128,7 @@ max_cache_mb = 32
         first.save(&path).unwrap();
         second.general.theme = ThemeMode::Latte;
         let error = second.save(&path).unwrap_err();
-        assert!(error.contains("another ReddTTY process"), "{error}");
+        assert!(error.contains("another ReddTTYtui process"), "{error}");
         let (disk, _) = Settings::load(&path);
         assert_eq!(disk.general.theme, ThemeMode::Light);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1141,7 +1137,7 @@ max_cache_mb = 32
     #[test]
     fn corrupt_config_is_preserved_and_backed_up() {
         let dir = std::env::temp_dir().join(format!(
-            "reddtty-corrupt-config-{}-{}",
+            "reddttytui-corrupt-config-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1200,7 +1196,7 @@ theme = "light"
         assert_eq!(loaded.general.theme, ThemeMode::Light);
         assert_eq!(loaded.favorites, vec!["rust", "linux"]);
         let migrated_text = std::fs::read_to_string(&new_path).unwrap();
-        assert!(migrated_text.contains("user_agent = \"reddtty/0.1"));
+        assert!(migrated_text.contains("user_agent = \"reddttytui/0.1"));
         assert!(!migrated_text.contains("threadline/0.1"));
 
         let second = migrate_config_file(&new_path, &[old_dir]).unwrap();
@@ -1303,7 +1299,7 @@ theme = "light"
             .unwrap();
         assert_eq!(credentials.client_id, "new-id");
         assert_eq!(credentials.client_secret, "new-secret");
-        assert!(credentials.user_agent.starts_with("reddtty/"));
+        assert!(credentials.user_agent.starts_with("reddttytui/"));
 
         let legacy = settings
             .reddit_credentials_with(|key| match key {
@@ -1325,16 +1321,16 @@ theme = "light"
         let credentials = settings.reddit_credentials_with(|_| None).unwrap();
         assert_eq!(credentials.client_id, "config-id");
         assert_eq!(credentials.client_secret, "config-secret");
-        assert_eq!(credentials.user_agent, "reddtty/0.1 (contact: x)");
+        assert_eq!(credentials.user_agent, "reddttytui/0.1 (contact: x)");
     }
 
     #[cfg(not(windows))]
     #[test]
     fn default_config_dir_is_xdg_style_on_macos_and_linux() {
         if std::env::var_os("XDG_CONFIG_HOME").is_none() {
-            assert!(Settings::config_dir().ends_with(".config/reddtty"));
+            assert!(Settings::config_dir().ends_with(".config/reddttytui"));
         }
-        assert!(Settings::config_path().ends_with("reddtty/config.toml"));
+        assert!(Settings::config_path().ends_with("reddttytui/config.toml"));
     }
 
     fn test_temp_dir(label: &str) -> PathBuf {
@@ -1342,7 +1338,7 @@ theme = "light"
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("reddtty-{label}-{}-{stamp}", std::process::id()))
+        std::env::temp_dir().join(format!("reddttytui-{label}-{}-{stamp}", std::process::id()))
     }
 
     #[test]

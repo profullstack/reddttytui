@@ -1,12 +1,13 @@
 <p align="center">
-  <img src="assets/reddtty-logo.png" alt="ReddTTY logo" width="220">
+  <img src="assets/reddttytui-logo.png" alt="ReddTTYtui logo" width="220">
 </p>
 
-# ReddTTY
+# ReddTTYtui
 
-[![Build](https://github.com/TalhaAksoy/reddtty/actions/workflows/build.yml/badge.svg)](https://github.com/TalhaAksoy/reddtty/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/TalhaAksoy/reddtty?display_name=tag&sort=semver)](https://github.com/TalhaAksoy/reddtty/releases/latest)
+[![Build](https://github.com/profullstack/reddttytui/actions/workflows/build.yml/badge.svg)](https://github.com/profullstack/reddttytui/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+> Profullstack fork of [TalhaAksoy/reddtty](https://github.com/TalhaAksoy/reddtty) (MIT). Thanks to Talha Aksoy for the original.
 
 ## TL;DR
 
@@ -36,29 +37,29 @@ Press `?` inside the app for all keys, or see [`docs/KEYBINDINGS.md`](docs/KEYBI
 [Releases](https://github.com/TalhaAksoy/reddtty/releases/latest):
 
 ```bash
-tar -xzf reddtty-linux-x86_64.tar.gz
-sudo install -m 0755 reddtty /usr/local/bin/reddtty
+tar -xzf reddttytui-linux-x86_64.tar.gz
+sudo install -m 0755 reddttytui /usr/local/bin/reddttytui
 ```
 
-On macOS, if Gatekeeper blocks it: `xattr -d com.apple.quarantine ./reddtty`
+On macOS, if Gatekeeper blocks it: `xattr -d com.apple.quarantine ./reddttytui`
 
 **From source** (Rust 1.89+):
 
 ```bash
 git clone https://github.com/TalhaAksoy/reddtty.git
-cd reddtty
+cd reddttytui
 cargo install --path .
 ```
 
 Try it without any setup:
 
 ```bash
-reddtty --demo
+reddttytui --demo
 ```
 
 ## Configuration
 
-On first launch, `reddtty` opens a picker with ready-made configs from
+On first launch, `reddttytui` opens a picker with ready-made configs from
 [`configs/`](configs/). You can change it later in the app with `S` (Settings),
 no restart needed. Or install one from the repo:
 
@@ -67,8 +68,8 @@ make configs                              # choose interactively
 make configs CONFIG=redlib-zanity.toml    # or pick one directly
 ```
 
-The config lives at `~/.config/reddtty/config.toml`
-(Windows: `%APPDATA%\reddtty\config.toml`). A minimal Redlib setup:
+The config lives at `~/.config/reddttytui/config.toml`
+(Windows: `%APPDATA%\reddttytui\config.toml`). A minimal Redlib setup:
 
 ```toml
 [general]

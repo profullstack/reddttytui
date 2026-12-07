@@ -1890,7 +1890,7 @@ impl App {
                                         self.notify(
                                             NoticeKind::Success,
                                             format!(
-                                                "Restored {}. Restart ReddTTY to load it.",
+                                                "Restored {}. Restart ReddTTYtui to load it.",
                                                 path.display()
                                             ),
                                         );
@@ -1937,7 +1937,7 @@ impl App {
                                         path.display()
                                     ))
                                     .unwrap_or_default(),
-                                " Restart ReddTTY to reload it."
+                                " Restart ReddTTYtui to reload it."
                             ),
                         );
                         self.should_quit = true;
@@ -4964,7 +4964,7 @@ fn describe_feed_error(
         _ => return error.to_string(),
     };
     format!(
-        "{} is not available for {} from {provider_label} right now. {reason} Other sorts such as Hot may still work. Try another sort or a different permitted source; ReddTTY does not bypass access controls or switch instances automatically.",
+        "{} is not available for {} from {provider_label} right now. {reason} Other sorts such as Hot may still work. Try another sort or a different permitted source; ReddTTYtui does not bypass access controls or switch instances automatically.",
         sort.label(),
         spec.title()
     )

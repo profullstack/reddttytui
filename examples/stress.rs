@@ -1,4 +1,4 @@
-//! Synthetic stress harness for ReddTTY.
+//! Synthetic stress harness for ReddTTYtui.
 //!
 //! This is intentionally an example (not part of the normal test suite) so it
 //! can be built and timed with `/usr/bin/time -l` without slowing CI.
@@ -16,14 +16,14 @@ use std::time::{Duration, Instant};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui_image::picker::Picker;
-use reddtty::app::post::PostView;
-use reddtty::app::{App, Focus, View};
-use reddtty::config::Settings;
-use reddtty::event::{AppEvent, ViewId};
-use reddtty::media::ImageManager;
-use reddtty::models::{Comment, CommentSort, Post, PostContent};
-use reddtty::providers::demo::DemoProvider;
-use reddtty::ui;
+use reddttytui::app::post::PostView;
+use reddttytui::app::{App, Focus, View};
+use reddttytui::config::Settings;
+use reddttytui::event::{AppEvent, ViewId};
+use reddttytui::media::ImageManager;
+use reddttytui::models::{Comment, CommentSort, Post, PostContent};
+use reddttytui::providers::demo::DemoProvider;
+use reddttytui::ui;
 use tokio::sync::mpsc::unbounded_channel;
 
 const W: u16 = 160;
@@ -42,7 +42,7 @@ fn post(index: usize) -> Post {
         },
         2 => PostContent::Gallery {
             items: (0..5)
-                .map(|i| reddtty::models::MediaItem::new(format!("demo://img/{i}.png")))
+                .map(|i| reddttytui::models::MediaItem::new(format!("demo://img/{i}.png")))
                 .collect(),
         },
         3 => PostContent::Link {
@@ -143,7 +143,7 @@ fn app_with_feed(posts: Vec<Post>) -> App {
     let mut app = App::new(
         provider,
         settings,
-        std::env::temp_dir().join("reddtty-stress-config.toml"),
+        std::env::temp_dir().join("reddttytui-stress-config.toml"),
         images,
         tx,
         None,
@@ -169,7 +169,7 @@ fn app_with_comments(post: Post, comments: Vec<Comment>) -> App {
     let mut app = App::new(
         provider,
         settings,
-        std::env::temp_dir().join("reddtty-stress-config.toml"),
+        std::env::temp_dir().join("reddttytui-stress-config.toml"),
         images,
         tx,
         None,
@@ -271,7 +271,7 @@ fn comments_bench() {
 async fn images_bench() {
     let mut settings = Settings::default();
     settings.images.enabled = true;
-    settings.images.protocol = reddtty::config::ImageProtocolSetting::Halfblocks;
+    settings.images.protocol = reddttytui::config::ImageProtocolSetting::Halfblocks;
     settings.images.max_cache_mb = 128;
     settings.images.max_download_mb = 10;
     let (tx, mut rx) = unbounded_channel();
@@ -343,7 +343,7 @@ fn rss_kib() -> Option<u64> {
 #[tokio::main]
 async fn main() {
     println!(
-        "reddtty stress harness: {POSTS} posts, {COMMENT_NODES} comments, {IMAGES} images, {FRAMES} feed frames"
+        "reddttytui stress harness: {POSTS} posts, {COMMENT_NODES} comments, {IMAGES} images, {FRAMES} feed frames"
     );
     println!("rss_before_kib={:?}", rss_kib());
     feed_bench();

@@ -68,10 +68,10 @@ impl From<ProviderArg> for ProviderKind {
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "reddtty",
+    name = "reddttytui",
     version,
     about = "A modern, image-capable Reddit reader for the terminal",
-    long_about = "ReddTTY is a keyboard-first terminal Reddit reader. It runs on synthetic demo data unless Reddit OAuth credentials are configured. It is not affiliated with Reddit.",
+    long_about = "ReddTTYtui is a keyboard-first terminal Reddit reader. It runs on synthetic demo data unless Reddit OAuth credentials are configured. It is not affiliated with Reddit.",
     disable_help_subcommand = true
 )]
 pub struct Cli {
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn parses_common_flags() {
         let cli = Cli::try_parse_from([
-            "reddtty",
+            "reddttytui",
             "--demo",
             "--subreddit",
             "rust",
@@ -152,26 +152,26 @@ mod tests {
 
     #[test]
     fn parses_allow_network() {
-        let cli = Cli::try_parse_from(["reddtty", "--allow-network"]).unwrap();
+        let cli = Cli::try_parse_from(["reddttytui", "--allow-network"]).unwrap();
         assert!(cli.allow_network);
     }
 
     #[test]
     fn parses_no_color() {
-        let cli = Cli::try_parse_from(["reddtty", "--no-color"]).unwrap();
+        let cli = Cli::try_parse_from(["reddttytui", "--no-color"]).unwrap();
         assert!(cli.no_color);
     }
 
     #[test]
     fn parses_catppuccin_theme() {
-        let cli = Cli::try_parse_from(["reddtty", "--theme", "mocha"]).unwrap();
+        let cli = Cli::try_parse_from(["reddttytui", "--theme", "mocha"]).unwrap();
         assert_eq!(cli.theme, Some(ThemeArg::Mocha));
     }
 
     #[test]
     fn parses_provider_flags() {
         let cli = Cli::try_parse_from([
-            "reddtty",
+            "reddttytui",
             "--provider",
             "old-reddit",
             "--redlib-instance",

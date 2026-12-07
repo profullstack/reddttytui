@@ -436,7 +436,7 @@ mod tests {
     use super::*;
 
     fn png_bytes() -> Vec<u8> {
-        let dir = std::env::temp_dir().join(format!("reddtty-png-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("reddttytui-png-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("x.png");
         let img = image::RgbImage::from_fn(8, 8, |x, y| {

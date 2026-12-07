@@ -167,7 +167,7 @@ impl HtmlClient {
             }
             if status == reqwest::StatusCode::FORBIDDEN {
                 return Err(ProviderError::Forbidden(
-                    "the source denied access. ReddTTY does not bypass access controls or rotate identities."
+                    "the source denied access. ReddTTYtui does not bypass access controls or rotate identities."
                         .into(),
                 ));
             }

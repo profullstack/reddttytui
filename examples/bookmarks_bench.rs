@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
-use reddtty::app::modal::BookmarksModal;
-use reddtty::library::{Library, SavedPost};
-use reddtty::models::{Post, PostContent};
+use reddttytui::app::modal::BookmarksModal;
+use reddttytui::library::{Library, SavedPost};
+use reddttytui::models::{Post, PostContent};
 
 fn post(index: usize) -> Post {
     Post {
@@ -33,7 +33,7 @@ fn post(index: usize) -> Post {
 
 fn run(count: usize) {
     let dir = std::env::temp_dir().join(format!(
-        "reddtty-bookmark-bench-{}-{count}",
+        "reddttytui-bookmark-bench-{}-{count}",
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
@@ -80,7 +80,7 @@ fn main() {
         library.mark_comment_read(&format!("comment{index}"));
     }
     let start_save = Instant::now();
-    let dir = std::env::temp_dir().join(format!("reddtty-read-bench-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("reddttytui-read-bench-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("library.toml");
     library.save(&path).unwrap();

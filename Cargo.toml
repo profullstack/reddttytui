@@ -1,14 +1,14 @@
 [package]
-name = "reddtty"
+name = "reddttytui"
 version = "0.2.0-beta.4"
 edition = "2024"
 description = "A modern, image-capable Reddit reader for the terminal"
 license = "MIT"
 rust-version = "1.89"
-default-run = "reddtty"
+default-run = "reddttytui"
 
 [[bin]]
-name = "reddtty"
+name = "reddttytui"
 path = "src/main.rs"
 
 [dependencies]
