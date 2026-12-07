@@ -38,6 +38,8 @@ Press `?` inside the app for all keys, or see [`docs/KEYBINDINGS.md`](docs/KEYBI
 
 ![Post detail and comments](assets/screenshots/post.png)
 
+![Right-click menu](assets/screenshots/context.png)
+
 ![Catppuccin Mocha theme](assets/screenshots/theme-mocha.png)
 
 ## Install

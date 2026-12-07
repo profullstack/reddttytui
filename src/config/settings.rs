@@ -143,7 +143,7 @@ pub struct GeneralSettings {
 impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::Dark,
+            theme: ThemeMode::Hq,
             default_feed: "home".into(),
             default_sort: "best".into(),
             show_sidebar: true,
@@ -979,7 +979,7 @@ mod tests {
     #[test]
     fn defaults_are_sane() {
         let s = Settings::default();
-        assert_eq!(s.general.theme, ThemeMode::Dark);
+        assert_eq!(s.general.theme, ThemeMode::Hq);
         assert_eq!(s.images.max_cache_mb, 128);
         assert!(!s.content.show_nsfw);
         assert!(s.content.hide_spoilers);
@@ -1010,7 +1010,7 @@ max_cache_mb = 32
         let path = dir.join("broken.toml");
         std::fs::write(&path, "this is not toml [[[").unwrap();
         let (settings, warnings) = Settings::load(&path);
-        assert_eq!(settings.general.theme, ThemeMode::Dark);
+        assert_eq!(settings.general.theme, ThemeMode::Hq);
         assert!(!warnings.is_empty());
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_dir(&dir);
