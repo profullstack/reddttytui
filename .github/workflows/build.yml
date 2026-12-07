@@ -52,6 +52,8 @@ jobs:
     name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -96,44 +98,20 @@ jobs:
             cat "$ASSET.sha256"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: reddttytui-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            ${{ env.ASSET }}
-            ${{ env.ASSET }}.sha256
-          if-no-files-found: error
-          retention-days: 14
-
-  release:
-    name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-          pattern: reddttytui-*
-          merge-multiple: true
-      - name: Create or update release
+      - name: Upload to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TAG="$GITHUB_REF_NAME"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" artifacts/*.tar.gz artifacts/*.sha256 \
-              --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" artifacts/*.tar.gz artifacts/*.sha256 \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "ReddTTYtui $TAG" \
-              --generate-notes \
-              --verify-tag
-          fi
+          # Each OS uploads its own asset, so a platform without a runner can
+          # never hold back the others. Assets, not Actions artifacts.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+                 --title "ReddTTYtui $TAG" --generate-notes --verify-tag \
+            || true
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
