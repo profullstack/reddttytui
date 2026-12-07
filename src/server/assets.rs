@@ -19,6 +19,18 @@ const NERD_FONT: &[u8] = include_bytes!("assets/nerd-openicon.woff2");
 
 const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://raw.githubusercontent.com; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'";
 
+/// The public instance's footer fragment (Profullstack webring row, then the
+/// pit.world footer), rendered at deploy and injected before `</body>`.
+static FOOTER: OnceLock<String> = OnceLock::new();
+
+/// The footers bring an inline `<style>`, badge images and a newsletter form
+/// that posts to pit.world, so the public page relaxes exactly those.
+const PUBLIC_CSP: &str = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://raw.githubusercontent.com; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self' https://pit.world https://*.pit.world; object-src 'none'";
+
+pub fn set_footer(html: String) {
+    let _ = FOOTER.set(html);
+}
+
 fn asset(content_type: &'static str, body: impl IntoResponse, cache: &'static str) -> Response {
     let mut response = body.into_response();
     let headers = response.headers_mut();
@@ -32,11 +44,22 @@ fn asset(content_type: &'static str, body: impl IntoResponse, cache: &'static st
 }
 
 async fn index() -> Response {
-    let mut response = asset("text/html; charset=utf-8", INDEX, "no-cache");
+    let (body, csp) = match FOOTER.get() {
+        Some(footer) => (
+            INDEX.replacen(
+                "</body>",
+                &format!("<div class=\"site-foot\">{footer}</div>\n</body>"),
+                1,
+            ),
+            PUBLIC_CSP,
+        ),
+        None => (INDEX.to_string(), CSP),
+    };
+    let mut response = asset("text/html; charset=utf-8", body, "no-cache");
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP),
+        HeaderValue::from_static(csp),
     );
     headers.insert(
         header::REFERRER_POLICY,

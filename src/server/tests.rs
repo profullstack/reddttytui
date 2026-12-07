@@ -297,3 +297,72 @@ async fn token_is_required_off_loopback() {
     assert!(is_loopback("127.0.0.1") && is_loopback("::1") && is_loopback("localhost"));
     assert!(!is_loopback("0.0.0.0") && !is_loopback("192.168.1.2"));
 }
+
+// ---- public instance ---------------------------------------------------------
+
+fn public_app() -> Router {
+    let service = Arc::new(Service::public(crate::config::Settings::default()).unwrap());
+    router(ApiState::new(
+        service,
+        None,
+        "http://127.0.0.1:8787/api/login/oauth/callback".into(),
+    ))
+}
+
+fn request(method: &str, path: &str, body: Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn public_instance_reports_itself_and_refuses_every_account_route() {
+    let app = public_app();
+    let (status, health) = send(&app, get("/api/health")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(health["public"], json!(true));
+    assert_eq!(health["auth"], json!(false));
+
+    let (_, accounts) = send(&app, get("/api/accounts")).await;
+    assert_eq!(accounts, json!([]));
+
+    for (method, path, body) in [
+        (
+            "POST",
+            "/api/login/session",
+            json!({"cookie": "reddit_session=abc"}),
+        ),
+        ("POST", "/api/login/oauth/begin", json!({"client_id": "x"})),
+        (
+            "POST",
+            "/api/login/redlib",
+            json!({"instance": "https://redlib.example"}),
+        ),
+        ("POST", "/api/login/demo", json!({})),
+        ("POST", "/api/accounts/active", json!({"id": "demo"})),
+        ("DELETE", "/api/accounts/demo", json!({})),
+        ("GET", "/api/login/oauth/callback?state=s&code=c", json!({})),
+    ] {
+        let (status, value) = send(&app, request(method, path, body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path} -> {value}");
+        assert!(
+            value["error"]
+                .as_str()
+                .unwrap_or("")
+                .contains("public instance")
+        );
+    }
+}
+
+#[tokio::test]
+async fn public_service_refuses_account_changes_directly() {
+    let service = Service::public(crate::config::Settings::default()).unwrap();
+    assert!(service.is_public());
+    assert!(service.switch("demo").is_err());
+    assert!(service.add(crate::accounts::Account::demo()).is_err());
+    assert!(service.remove("demo").is_err());
+    assert!(service.info().public);
+}

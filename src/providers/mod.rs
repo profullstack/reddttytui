@@ -1,3 +1,4 @@
+pub mod arctic;
 pub mod demo;
 pub mod html;
 pub mod reddit;

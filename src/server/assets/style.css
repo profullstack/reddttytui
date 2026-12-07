@@ -287,3 +287,9 @@ code.inline { font-family: var(--mono); font-size: 12px; background: var(--surfa
 .toast.err { border-color: var(--danger); color: var(--danger); }
 @media (min-width: 900px) { .toast { bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; scroll-behavior: auto !important; } }
+
+/* Public instance */
+.notice{margin:6px 12px 0;padding:6px 10px;font:12px/1.4 var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:8px}
+.notice a{color:var(--accent)}
+.code{white-space:pre-wrap;overflow-x:auto;padding:10px;border-radius:8px;background:var(--panel2,rgba(255,255,255,.04));font:12px/1.5 var(--mono)}
+.site-foot{padding:8px 8px calc(84px + env(safe-area-inset-bottom))}

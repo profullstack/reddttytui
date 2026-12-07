@@ -561,6 +561,19 @@ impl ContentProvider for RedditProvider {
     }
 }
 
+/// Shared with providers whose records are Reddit's own JSON (Arctic Shift).
+pub(crate) fn map_post_pub(data: &Value) -> Post {
+    map_post(data)
+}
+
+pub(crate) fn map_comment_pub(thing: &Value) -> Option<Comment> {
+    map_comment(thing)
+}
+
+pub(crate) fn build_comment_forest_pub(comments: Vec<Comment>) -> Vec<Comment> {
+    build_comment_forest(comments)
+}
+
 fn map_post(data: &Value) -> Post {
     let url = json_str(data, "url_overridden_by_dest")
         .or_else(|| json_str(data, "url"))

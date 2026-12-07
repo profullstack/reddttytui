@@ -141,8 +141,22 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             let service = Arc::new(build_service(cli, settings)?);
             mcp::serve(service).await
         }
-        Command::Serve { host, port } => {
-            let service = Arc::new(build_service(cli, settings)?);
+        Command::Serve {
+            host,
+            port,
+            public,
+            footer,
+        } => {
+            if let Some(path) = footer {
+                let html = std::fs::read_to_string(path)
+                    .with_context(|| format!("could not read footer {}", path.display()))?;
+                crate::server::set_footer(html);
+            }
+            let service = if *public {
+                Arc::new(Service::public(settings)?)
+            } else {
+                Arc::new(build_service(cli, settings)?)
+            };
             crate::server::serve(service, host, *port).await
         }
     }

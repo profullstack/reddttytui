@@ -207,6 +207,14 @@ pub enum Command {
         host: String,
         #[arg(long, default_value_t = 8787)]
         port: u16,
+        /// Run as a shared public instance: read-only, Arctic Shift archive,
+        /// account and login routes disabled.
+        #[arg(long)]
+        public: bool,
+        /// HTML fragment appended to the web app's page (public instance
+        /// footers: Profullstack webring row, then the pit.world footer).
+        #[arg(long, value_name = "FILE")]
+        footer: Option<std::path::PathBuf>,
     },
 }
 

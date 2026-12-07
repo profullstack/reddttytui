@@ -6,6 +6,8 @@
 
 mod assets;
 
+pub use assets::set_footer;
+
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -112,6 +114,9 @@ type ApiResult<T> = Result<T, ApiError>;
 
 /// Build the router (used by `serve` and by tests).
 pub fn router(state: Arc<ApiState>) -> Router {
+    if state.service.is_public() {
+        return public_router(state);
+    }
     let api = Router::new()
         .route("/health", get(health))
         .route("/source", get(source))
@@ -137,6 +142,54 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .merge(assets::routes())
         .layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state)
+}
+
+/// The public instance: browsing only. Account and login routes answer 403 so
+/// a visitor's Reddit session never reaches this server.
+fn public_router(state: Arc<ApiState>) -> Router {
+    let api = Router::new()
+        .route("/health", get(health))
+        .route("/source", get(source))
+        .route("/accounts", get(|| async { Json(json!([])) }))
+        .route("/feed", get(feed))
+        .route("/post/{id}", get(get_post))
+        .route("/comments/{id}", get(get_comments))
+        .route("/subreddit/{name}", get(get_subreddit))
+        .route("/search", get(search))
+        .route("/media", get(media))
+        .route("/accounts/{*rest}", axum::routing::any(public_disabled))
+        .route("/login/{*rest}", axum::routing::any(public_disabled))
+        .fallback(|| async { ApiError(StatusCode::NOT_FOUND, "no such API route".into()) });
+    Router::new()
+        .nest("/api", api)
+        .merge(assets::routes())
+        .layer(middleware::from_fn(public_headers))
+        .with_state(state)
+}
+
+async fn public_disabled() -> ApiError {
+    ApiError(
+        StatusCode::FORBIDDEN,
+        "Accounts are disabled on the public instance. Install reddttytui (CLI, TUI or desktop) to sign in on your own machine.".into(),
+    )
+}
+
+/// Short public caching for feeds so a busy page does not hammer the archive.
+async fn public_headers(request: Request, next: Next) -> Response {
+    let cacheable = request.uri().path().starts_with("/api/")
+        && !request.uri().path().starts_with("/api/health")
+        && request.method() == axum::http::Method::GET;
+    let mut response = next.run(request).await;
+    if cacheable
+        && response.status().is_success()
+        && !response.headers().contains_key(header::CACHE_CONTROL)
+    {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=60"),
+        );
+    }
+    response
 }
 
 fn constant_time_eq(a: &str, b: &str) -> bool {
@@ -192,6 +245,7 @@ async fn health(State(state): State<Arc<ApiState>>) -> Json<Value> {
         "name": "reddttytui",
         "version": env!("CARGO_PKG_VERSION"),
         "auth": state.token.is_some(),
+        "public": state.service.is_public(),
     }))
 }
 
@@ -684,7 +738,8 @@ fn api_token() -> Result<(String, &'static str)> {
 
 pub async fn serve(service: Arc<Service>, host: &str, port: u16) -> Result<()> {
     let loopback = is_loopback(host);
-    let token = if loopback {
+    // The public instance has nothing to protect: it is read-only by router.
+    let token = if loopback || service.is_public() {
         None
     } else {
         let (token, origin) = api_token()?;

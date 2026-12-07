@@ -19,6 +19,9 @@ const SORTS = {
   search: ["best", "hot", "new", "top", "controversial"],
 };
 const RANGES = ["hour", "day", "week", "month", "year", "all"];
+// Set at boot from /api/health: the shared read-only instance.
+let PUBLIC = false;
+const RELEASES = "https://github.com/profullstack/reddttytui/releases/latest";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $("#view");
@@ -296,7 +299,7 @@ async function renderFeed(r, gen) {
 
 async function renderSearch(r, gen) {
   const q = r.q.get("q") || "";
-  const sort = SORTS.search.includes(r.q.get("sort")) ? r.q.get("sort") : "best";
+  const sort = SORTS.search.includes(r.q.get("sort")) ? r.q.get("sort") : SORTS.search[0];
   $("#go-input").value = q;
   if (!q) {
     sortsBar.innerHTML = "";
@@ -380,6 +383,10 @@ async function renderPost(r, gen) {
 
 // ---- accounts ----------------------------------------------------------------
 async function refreshAccountButton() {
+  if (PUBLIC) {
+    $("#account-name").textContent = "Get the app";
+    return { accounts: [], source: {} };
+  }
   try {
     const data = await api("accounts");
     const active = data.accounts.find((a) => a.active) || data.accounts[0];
@@ -506,7 +513,20 @@ function bindAddForm(root, after) {
   }
 }
 
+function renderGetApp() {
+  view.innerHTML = `<div class="panel"><h2>${icon("terminal")} Your own front page</h2>
+    <p>This is the shared public instance: read-only, reading the open <a href="https://arctic-shift.photon-reddit.com" rel="noopener">Arctic Shift</a> archive of public Reddit posts. Nothing you do here is stored on the server, and there is no sign-in here on purpose.</p>
+    <p>To read your own subscriptions, run ReddTTYtui on your machine. Your accounts stay there.</p>
+    <div class="row"><a class="btn" href="${RELEASES}" rel="noopener">${icon("rocket")} Download (Linux, Windows, desktop app)</a></div>
+    <pre class="code">cargo install --git https://github.com/profullstack/reddttytui
+reddttytui            # terminal UI, press L to sign in
+reddttytui serve      # this web app, on your machine
+reddttytui mcp        # for AI agents</pre>
+    <p class="hint">Open source, MIT: <a href="https://github.com/profullstack/reddttytui" rel="noopener">github.com/profullstack/reddttytui</a>. Not affiliated with Reddit.</p></div>`;
+}
+
 async function renderAccounts(r) {
+  if (PUBLIC) return renderGetApp();
   if (r.q.get("login") === "ok") toast("Signed in");
   if (r.q.get("login_error")) toast(r.q.get("login_error"), true);
   const draw = async () => {
@@ -520,6 +540,7 @@ async function renderAccounts(r) {
 }
 
 async function openSwitcher() {
+  if (PUBLIC) { location.hash = "#/accounts"; return; }
   const sheet = $("#sheet");
   const draw = async () => {
     const data = await refreshAccountButton();
@@ -578,5 +599,19 @@ addEventListener("keydown", (e) => {
 // ---- boot ----------------------------------------------------------------------
 document.querySelectorAll(".oi[data-icon]").forEach((el) => { el.textContent = String.fromCodePoint(ICONS[el.dataset.icon] || ICONS.right); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-refreshAccountButton().catch(() => {});
-route();
+(async function boot() {
+  try { PUBLIC = !!(await api("health")).public; } catch { /* offline: keep defaults */ }
+  if (PUBLIC) {
+    document.body.classList.add("public");
+    for (const k of Object.keys(SORTS)) SORTS[k] = ["new", "top"];
+    const tab = $('.bottom a[data-nav="accounts"] span:last-child');
+    if (tab) tab.textContent = "App";
+    const notice = $("#notice");
+    if (notice) {
+      notice.innerHTML = `${icon("globe")} Public read-only archive of Reddit via Arctic Shift · newest first · scores as archived · <a href="#/accounts">get the app</a> for your own front page`;
+      notice.hidden = false;
+    }
+  }
+  refreshAccountButton().catch(() => {});
+  route();
+})();

@@ -55,6 +55,8 @@ pub struct SourceInfo {
     pub account: AccountSummary,
     pub notices: Vec<String>,
     pub search: bool,
+    /// The shared public instance: read-only, no accounts.
+    pub public: bool,
 }
 
 struct State {
@@ -69,6 +71,7 @@ struct State {
 pub struct Service {
     settings: Settings,
     force_demo: bool,
+    public: bool,
     state: RwLock<State>,
 }
 
@@ -86,6 +89,7 @@ impl Service {
         Ok(Self {
             settings,
             force_demo,
+            public: false,
             state: RwLock::new(State {
                 store,
                 pinned: account.map(str::to_string),
@@ -94,6 +98,44 @@ impl Service {
                 notices: setup.notices,
             }),
         })
+    }
+
+    /// The shared public web instance: reads the Arctic Shift archive, keeps
+    /// no accounts and refuses every account change. Nothing a visitor does
+    /// is stored on the server.
+    pub fn public(settings: Settings) -> Result<Self> {
+        let provider =
+            crate::providers::arctic::ArcticShiftProvider::new(&settings.reddit.user_agent)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+        // A store path that is never written: `save` is never reached because
+        // every mutator refuses first.
+        let store =
+            AccountStore::load(&std::env::temp_dir().join("reddttytui-public-never-saved.toml"))?;
+        Ok(Self {
+            settings,
+            force_demo: false,
+            public: true,
+            state: RwLock::new(State {
+                store,
+                pinned: Some(accounts::IMPLICIT_ID.to_string()),
+                provider: Arc::new(provider),
+                demo: false,
+                notices: Vec::new(),
+            }),
+        })
+    }
+
+    pub fn is_public(&self) -> bool {
+        self.public
+    }
+
+    fn refuse_if_public(&self) -> Result<()> {
+        if self.public {
+            anyhow::bail!(
+                "accounts are disabled on the public instance; install reddttytui to sign in"
+            );
+        }
+        Ok(())
     }
 
     /// Demo-only service with an in-memory store at `path` (tests, previews).
@@ -180,6 +222,7 @@ impl Service {
             account,
             notices: state.notices.clone(),
             search: state.provider.capabilities().search,
+            public: self.public,
         }
     }
 
@@ -195,6 +238,7 @@ impl Service {
     /// Make `id` active (persisted) and rebuild the provider. `config`
     /// selects the implicit config.toml source for this process.
     pub fn switch(&self, id: &str) -> Result<AccountSummary> {
+        self.refuse_if_public()?;
         {
             let mut state = self.write();
             if id == accounts::IMPLICIT_ID {
@@ -211,6 +255,7 @@ impl Service {
 
     /// Save a new or updated account and make it active.
     pub fn add(&self, account: Account) -> Result<AccountSummary> {
+        self.refuse_if_public()?;
         let id = account.id.clone();
         {
             let mut state = self.write();
@@ -224,6 +269,7 @@ impl Service {
     }
 
     pub fn remove(&self, id: &str) -> Result<()> {
+        self.refuse_if_public()?;
         let mut state = self.write();
         state.store.remove(id)?;
         state.store.save()?;
