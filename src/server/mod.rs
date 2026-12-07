@@ -284,6 +284,7 @@ fn public_router(state: Arc<ApiState>) -> Router {
         .route("/comments/{id}", get(get_comments))
         .route("/more/{id}", get(get_more_comments))
         .route("/subreddit/{name}", get(get_subreddit))
+        .route("/subscriptions", get(public_subscriptions))
         .route("/search", get(search))
         .route("/media", get(media))
         .merge(pair_routes())
@@ -312,6 +313,7 @@ struct Paired(Arc<PairedAccount>);
 /// Read routes that may use a paired account. Every other route ignores it.
 fn pairable(path: &str) -> bool {
     path == "/api/feed"
+        || path == "/api/subscriptions"
         || path == "/api/search"
         || path.starts_with("/api/post/")
         || path.starts_with("/api/comments/")
@@ -480,6 +482,23 @@ async fn health(State(state): State<Arc<ApiState>>) -> Json<Value> {
 
 async fn subscriptions(State(state): State<Arc<ApiState>>) -> ApiResult<Json<Value>> {
     let subs = state.service.subscriptions().await?;
+    Ok(Json(json!({ "subscriptions": subs })))
+}
+
+/// Public instance: the paired account's subscriptions, built for this
+/// request alone; without a paired account there are none.
+async fn public_subscriptions(
+    State(state): State<Arc<ApiState>>,
+    paired: Option<axum::Extension<Paired>>,
+) -> ApiResult<Json<Value>> {
+    let Some(axum::Extension(Paired(account))) = paired else {
+        return Ok(Json(json!({ "subscriptions": [] })));
+    };
+    let provider = (state.pair_builder)(&account, state.service.settings());
+    let subs = provider
+        .subscriptions()
+        .await
+        .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e.to_string()))?;
     Ok(Json(json!({ "subscriptions": subs })))
 }
 

@@ -490,6 +490,9 @@ impl ContentProvider for Marked {
     ) -> Result<Vec<Comment>, crate::error::ProviderError> {
         self.inner.get_more_comments(id, children, sort).await
     }
+    async fn subscriptions(&self) -> Result<Vec<String>, crate::error::ProviderError> {
+        Ok(vec![format!("{}_subs", self.who), "rust".into()])
+    }
 }
 
 struct PairedFixture {
@@ -827,4 +830,29 @@ async fn pair_start_and_claim_are_never_cached() {
     )
     .await;
     assert_eq!(poll["status"], "expired");
+}
+
+#[tokio::test]
+async fn public_subscriptions_come_from_the_paired_account_only() {
+    let f = paired_app();
+    let (status, anon) = send(&f.app, get("/api/subscriptions")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(anon["subscriptions"], json!([]));
+
+    let header = alice().to_header();
+    let response = f
+        .app
+        .clone()
+        .oneshot(paired_get("/api/subscriptions", &header))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let cache = response.headers()[header::CACHE_CONTROL]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(cache.contains("no-store"), "{cache}");
+    let bytes = to_bytes(response.into_body(), 1 << 16).await.unwrap();
+    let value: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(value["subscriptions"], json!(["alice_subs", "rust"]));
 }

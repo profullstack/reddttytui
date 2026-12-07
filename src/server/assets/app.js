@@ -272,9 +272,12 @@ function refresh() {
 let subscriptions = null;
 // Only signed-in Reddit accounts have subscriptions; skip the request otherwise.
 async function loadSubscriptions(accounts) {
-  if (PUBLIC || subscriptions) return;
-  const active = accounts && (accounts.find((a) => a.active) || accounts[0]);
-  if (!active || active.kind === "demo" || active.kind === "redlib") return;
+  // On the public instance only a paired account has subscriptions.
+  if (subscriptions || (PUBLIC && !sendingAccount())) return;
+  if (!PUBLIC) {
+    const active = accounts && (accounts.find((a) => a.active) || accounts[0]);
+    if (!active || active.kind === "demo" || active.kind === "redlib") return;
+  }
   try { subscriptions = (await api("subscriptions")).subscriptions || []; } catch { subscriptions = []; }
   renderSide();
 }
@@ -1532,7 +1535,10 @@ function accountChanged() {
   postCache.clear();
   commentCache.clear();
   feedCache.clear();
+  subscriptions = null;
+  renderSide();
   refreshAccountButton().catch(() => {});
+  loadSubscriptions().catch(() => {});
   showPublicNotice();
 }
 
