@@ -427,7 +427,7 @@ fn render_metrics(frame: &mut Frame, area: Rect, post: &Post, theme: &Theme) {
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("    ◍ {} comments", format_count(post.num_comments as i64)),
+            format!("    {} {} comments", crate::ui::icons::comments(), format_count(post.num_comments as i64)),
             Style::default().fg(theme.text_dim),
         ),
         Span::styled(

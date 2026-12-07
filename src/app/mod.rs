@@ -4433,6 +4433,11 @@ impl App {
                     self.handle_key(key);
                     return;
                 }
+                if let Some(HitTarget::Command(command)) = target {
+                    self.modal = None;
+                    self.execute_command(command);
+                    return;
+                }
                 if self.modal.is_some() {
                     self.handle_modal_click(target);
                     return;

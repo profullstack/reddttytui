@@ -39,6 +39,8 @@ pub enum HitTarget {
     Key(KeyEvent),
     /// One row of the right-click menu.
     ContextItem(usize),
+    /// A button that runs a command-palette command.
+    Command(crate::app::modal::CommandId),
 }
 
 #[derive(Clone, Debug)]

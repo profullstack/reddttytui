@@ -6,6 +6,7 @@ use crate::config::{ImageProtocolSetting, ProviderKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum ThemeArg {
+    Hq,
     Dark,
     Light,
     #[value(alias = "catppuccin-latte")]
@@ -20,6 +21,12 @@ pub enum ThemeArg {
     HighContrast,
     #[value(alias = "mono", alias = "monochrome")]
     Mono,
+    Dracula,
+    Nord,
+    #[value(alias = "tokyo-night")]
+    TokyoNight,
+    Gruvbox,
+    Matrix,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]

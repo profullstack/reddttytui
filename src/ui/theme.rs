@@ -224,6 +224,43 @@ impl Theme {
         }
     }
 
+    /// Map an hqtui palette onto the reader's roles, so the hqtui themes look
+    /// the same here as in every other hqtui app.
+    pub fn from_hqtui(t: hqtui::Theme) -> Self {
+        let c = Color::from_hq;
+        let lift = |amount: f64| {
+            t.surface.mix(
+                if t.dark { hqtui::Color::hex(0xffffff) } else { hqtui::Color::hex(0x000000) },
+                amount,
+            )
+        };
+        Self {
+            bg: c(t.background),
+            surface: c(t.surface),
+            surface_alt: c(lift(0.04)),
+            elevated: c(lift(0.09)),
+            text: c(t.foreground),
+            text_dim: c(t.foreground.mix(t.muted, 0.35)),
+            muted: c(t.muted),
+            accent: c(t.primary),
+            accent_soft: c(t.surface.mix(t.primary, 0.28)),
+            on_accent: c(t.background),
+            success: c(t.success),
+            warning: c(t.warning),
+            danger: c(t.danger),
+            info: c(t.info),
+            border: c(t.border),
+            border_active: c(t.border_focused),
+            selected_bg: c(t.selection),
+            selected_fg: c(t.selection_text),
+            badge_bg: c(lift(0.12)),
+            badge_fg: c(t.secondary),
+            code_bg: c(lift(0.07)),
+            scroll_track: c(t.border),
+            scroll_thumb: c(t.muted),
+        }
+    }
+
     pub fn light() -> Self {
         Self {
             bg: Color::Rgb(249, 249, 247),
@@ -254,6 +291,17 @@ impl Theme {
 
     pub fn from_mode(mode: ThemeMode) -> Self {
         let mut theme = match mode {
+            ThemeMode::Hq => Self::from_hqtui(hqtui::theme::dark()),
+            ThemeMode::Dracula => Self::from_hqtui(hqtui::theme::dracula()),
+            ThemeMode::Nord => Self::from_hqtui(hqtui::theme::nord()),
+            ThemeMode::TokyoNight => Self::from_hqtui(hqtui::theme::tokyo_night()),
+            ThemeMode::Gruvbox => Self::from_hqtui(hqtui::theme::gruvbox()),
+            ThemeMode::Matrix => {
+                let mut matrix = Self::from_hqtui(hqtui::theme::matrix());
+                // Pure black would collide with Mono and High contrast.
+                matrix.bg = Color::Rgb(0, 6, 2);
+                matrix
+            }
             ThemeMode::Dark => Self::dark(),
             ThemeMode::Light => Self::light(),
             ThemeMode::Latte => Self::catppuccin(CATPPUCCIN_LATTE, false),

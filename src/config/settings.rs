@@ -9,7 +9,9 @@ use crate::utils::text::normalize_subreddit;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeMode {
+    /// hqtui's own dark palette, the house look.
     #[default]
+    Hq,
     Dark,
     Light,
     #[serde(alias = "catppuccin-latte", alias = "catppuccin_latte")]
@@ -24,10 +26,17 @@ pub enum ThemeMode {
     HighContrast,
     #[serde(alias = "mono", alias = "monochrome")]
     Mono,
+    Dracula,
+    Nord,
+    #[serde(alias = "tokyo-night", alias = "tokyo_night")]
+    TokyoNight,
+    Gruvbox,
+    Matrix,
 }
 
 impl ThemeMode {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 14] = [
+        Self::Hq,
         Self::Dark,
         Self::Light,
         Self::Latte,
@@ -36,10 +45,16 @@ impl ThemeMode {
         Self::Mocha,
         Self::HighContrast,
         Self::Mono,
+        Self::Dracula,
+        Self::Nord,
+        Self::TokyoNight,
+        Self::Gruvbox,
+        Self::Matrix,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Hq => "HQ",
             Self::Dark => "dark",
             Self::Light => "light",
             Self::Latte => "Catppuccin Latte",
@@ -48,6 +63,11 @@ impl ThemeMode {
             Self::Mocha => "Catppuccin Mocha",
             Self::HighContrast => "High contrast",
             Self::Mono => "Monochrome",
+            Self::Dracula => "Dracula",
+            Self::Nord => "Nord",
+            Self::TokyoNight => "Tokyo Night",
+            Self::Gruvbox => "Gruvbox",
+            Self::Matrix => "Matrix",
         }
     }
 
@@ -1348,7 +1368,10 @@ theme = "light"
         assert_eq!(ThemeMode::Dark.toggle(), ThemeMode::Light);
         assert_eq!(ThemeMode::Light.next(), ThemeMode::Latte);
         assert_eq!(ThemeMode::Mocha.next(), ThemeMode::HighContrast);
-        assert_eq!(ThemeMode::Mono.next(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::Mono.next(), ThemeMode::Dracula);
+        assert_eq!(ThemeMode::Matrix.next(), ThemeMode::Hq);
+        assert_eq!(ThemeMode::Hq.next(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::default(), ThemeMode::Hq);
         assert_eq!(ThemeMode::Latte.label(), "Catppuccin Latte");
         #[derive(serde::Deserialize)]
         struct Holder {

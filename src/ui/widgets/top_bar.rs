@@ -18,9 +18,9 @@ pub fn render(
     loading: bool,
     spinner: &str,
     theme: &Theme,
-) {
+) -> (u16, bool) {
     if area.height == 0 || area.width == 0 {
-        return;
+        return (0, false);
     }
     frame.render_widget(Paragraph::new("").style(theme.surface_alt_style()), area);
 
@@ -76,22 +76,24 @@ pub fn render(
     };
 
     let brand = Span::styled(
-        " REDDTTYTUI ",
+        brand_text(area.width),
         Style::default()
             .fg(theme.on_accent)
             .bg(theme.accent)
             .add_modifier(Modifier::BOLD),
     );
     let title = crate::utils::text::sanitize(title);
+    let lead = (width(&brand_text(area.width)) + width(&theme_chip(area.width)) + 3) as u16;
     let title_width =
         area.width
-            .saturating_sub(13)
+            .saturating_sub(lead)
             .saturating_sub(if show_right { right_width + 1 } else { 0 }) as usize;
     let title = ellipsize(&title, title_width);
 
     let left = Line::from(vec![
         brand,
-        Span::styled("  ›  ", Style::default().fg(theme.muted)),
+        Span::styled(theme_chip(area.width), Style::default().fg(theme.accent).bg(theme.surface_alt)),
+        Span::styled(" › ", Style::default().fg(theme.muted)),
         Span::styled(title, Style::default().fg(theme.text_dim)),
     ]);
     frame.render_widget(
@@ -137,5 +139,57 @@ pub fn render(
                 .alignment(crate::tui::Alignment::Right),
             right_area,
         );
+    }
+    (if show_right { right_width } else { 0 }, show_help)
+}
+
+/// Make the top bar's chips clickable. Positions mirror what `render` drew:
+/// brand and theme chip on the left, provider badge and help on the right.
+pub fn register_hits(
+    area: Rect,
+    right_width: u16,
+    show_help: bool,
+    hit_map: &mut crate::app::hit::HitMap,
+) {
+    use crate::app::hit::HitTarget;
+    use crate::app::modal::CommandId;
+    use crate::tui::input::{KeyCode, KeyEvent, KeyModifiers};
+    if area.height == 0 || area.width < 16 {
+        return;
+    }
+    let brand_w = width(&brand_text(area.width)) as u16;
+    hit_map.push(Rect::new(area.x, area.y, brand_w, 1), HitTarget::Sidebar(crate::models::FeedSpec::Home));
+    let theme_w = width(&theme_chip(area.width)) as u16;
+    if theme_w > 0 {
+        hit_map.push(Rect::new(area.x + brand_w, area.y, theme_w, 1), HitTarget::Command(CommandId::ThemeNext));
+    }
+    if right_width == 0 || right_width >= area.width {
+        return;
+    }
+    let right_x = area.right() - right_width;
+    let help_w: u16 = if show_help { 10 } else { 0 };
+    let badge_w = right_width.saturating_sub(help_w);
+    hit_map.push(Rect::new(right_x, area.y, badge_w, 1), HitTarget::Command(CommandId::ChangeSource));
+    if show_help {
+        hit_map.push(
+            Rect::new(area.right() - help_w, area.y, help_w, 1),
+            HitTarget::Key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE)),
+        );
+    }
+}
+
+fn brand_text(columns: u16) -> String {
+    if columns < 40 {
+        " REDDTTYTUI ".to_string()
+    } else {
+        format!(" {} REDDTTYTUI ", crate::ui::icons::brand())
+    }
+}
+
+fn theme_chip(columns: u16) -> String {
+    if columns < 40 {
+        String::new()
+    } else {
+        format!(" {} ", crate::ui::icons::icon("theme"))
     }
 }

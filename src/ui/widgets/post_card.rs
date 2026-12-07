@@ -430,7 +430,7 @@ pub fn render_buffer(
         ),
         Span::styled("   ", Style::default()),
         Span::styled(
-            format!("◍ {}", format_count(post.num_comments as i64)),
+            format!("{} {}", crate::ui::icons::comments(), format_count(post.num_comments as i64)),
             Style::default().fg(theme.text_dim),
         ),
         Span::styled("   ", Style::default()),

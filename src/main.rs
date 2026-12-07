@@ -135,6 +135,7 @@ async fn run() -> Result<()> {
     }
     if let Some(theme) = cli.theme {
         settings.general.theme = match theme {
+            ThemeArg::Hq => ThemeMode::Hq,
             ThemeArg::Dark => ThemeMode::Dark,
             ThemeArg::Light => ThemeMode::Light,
             ThemeArg::Latte => ThemeMode::Latte,
@@ -143,6 +144,11 @@ async fn run() -> Result<()> {
             ThemeArg::Mocha => ThemeMode::Mocha,
             ThemeArg::HighContrast => ThemeMode::HighContrast,
             ThemeArg::Mono => ThemeMode::Mono,
+            ThemeArg::Dracula => ThemeMode::Dracula,
+            ThemeArg::Nord => ThemeMode::Nord,
+            ThemeArg::TokyoNight => ThemeMode::TokyoNight,
+            ThemeArg::Gruvbox => ThemeMode::Gruvbox,
+            ThemeArg::Matrix => ThemeMode::Matrix,
         };
     }
     let no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some();

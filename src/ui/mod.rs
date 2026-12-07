@@ -1,3 +1,4 @@
+pub mod icons;
 pub mod layout;
 pub mod screens;
 pub mod theme;
@@ -42,7 +43,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
     };
 
     if root.top.height > 0 {
-        widgets::top_bar::render(
+        let (right_width, show_help) = widgets::top_bar::render(
             frame,
             root.top,
             &title,
@@ -55,6 +56,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
             spinner,
             &theme,
         );
+        widgets::top_bar::register_hits(root.top, right_width, show_help, &mut app.hit_map);
     }
 
     {
