@@ -310,7 +310,9 @@ pub fn mode_for(setting: ImageProtocolSetting, detected: ImageMode) -> ImageMode
         ImageProtocolSetting::Auto | ImageProtocolSetting::Disabled => detected,
         ImageProtocolSetting::Kitty => match detected {
             ImageMode::Kitty { tmux } => ImageMode::Kitty { tmux },
-            ImageMode::HalfBlocks => ImageMode::Kitty { tmux: std::env::var_os("TMUX").is_some() },
+            ImageMode::HalfBlocks => ImageMode::Kitty {
+                tmux: std::env::var_os("TMUX").is_some(),
+            },
         },
         ImageProtocolSetting::Iterm2
         | ImageProtocolSetting::Sixel

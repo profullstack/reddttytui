@@ -4,8 +4,8 @@ pub mod screens;
 pub mod theme;
 pub mod widgets;
 
-use crate::tui::Frame;
 use crate::tui::Block;
+use crate::tui::Frame;
 
 use crate::app::{App, View};
 use crate::ui::theme::Theme;
@@ -142,10 +142,7 @@ pub fn render(frame: &mut Frame, app: &mut App) {
         // Keep the top bar and status hints, but remove the noisy feed behind
         // the modal. Search/help/sort then read as a single focused surface.
         frame.render_widget(crate::tui::Clear, root.body);
-        frame.render_widget(
-            crate::tui::Block::default().style(theme.base()),
-            root.body,
-        );
+        frame.render_widget(crate::tui::Block::default().style(theme.base()), root.body);
         screens::overlays::render_modal(
             frame,
             frame.area(),

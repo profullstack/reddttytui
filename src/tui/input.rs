@@ -84,7 +84,11 @@ pub struct KeyEvent {
 
 impl KeyEvent {
     pub const fn new(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
-        KeyEvent { code, modifiers, kind: KeyEventKind::Press }
+        KeyEvent {
+            code,
+            modifiers,
+            kind: KeyEventKind::Press,
+        }
     }
 }
 
@@ -125,7 +129,13 @@ pub struct MouseEvent {
 
 impl MouseEvent {
     pub const fn new(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
-        MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE, clicks: 1 }
+        MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+            clicks: 1,
+        }
     }
 }
 
@@ -292,22 +302,44 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(mice[0].kind, MouseEventKind::Down(MouseButton::Right), "{events:?}");
+        assert_eq!(
+            mice[0].kind,
+            MouseEventKind::Down(MouseButton::Right),
+            "{events:?}"
+        );
         assert_eq!((mice[0].column, mice[0].row), (60, 18));
-        assert_eq!(mice.last().unwrap().kind, MouseEventKind::Down(MouseButton::Left));
+        assert_eq!(
+            mice.last().unwrap().kind,
+            MouseEventKind::Down(MouseButton::Left)
+        );
     }
 
     #[test]
     fn converts_named_and_printable_keys() {
-        assert_eq!(key_from_hq(&hq("up", false, false)).unwrap().code, KeyCode::Up);
-        assert_eq!(key_from_hq(&hq("escape", false, false)).unwrap().code, KeyCode::Esc);
-        assert_eq!(key_from_hq(&hq("space", false, false)).unwrap().code, KeyCode::Char(' '));
-        assert_eq!(key_from_hq(&hq("f5", false, false)).unwrap().code, KeyCode::F(5));
+        assert_eq!(
+            key_from_hq(&hq("up", false, false)).unwrap().code,
+            KeyCode::Up
+        );
+        assert_eq!(
+            key_from_hq(&hq("escape", false, false)).unwrap().code,
+            KeyCode::Esc
+        );
+        assert_eq!(
+            key_from_hq(&hq("space", false, false)).unwrap().code,
+            KeyCode::Char(' ')
+        );
+        assert_eq!(
+            key_from_hq(&hq("f5", false, false)).unwrap().code,
+            KeyCode::F(5)
+        );
         let ctrl_c = key_from_hq(&hq("c", true, false)).unwrap();
         assert_eq!(ctrl_c.code, KeyCode::Char('c'));
         assert!(ctrl_c.modifiers.contains(KeyModifiers::CONTROL));
         let upper = key_from_hq(&hq("J", false, false)).unwrap();
         assert!(upper.modifiers.contains(KeyModifiers::SHIFT));
-        assert_eq!(key_from_hq(&hq("shift+tab", false, false)).unwrap().code, KeyCode::BackTab);
+        assert_eq!(
+            key_from_hq(&hq("shift+tab", false, false)).unwrap().code,
+            KeyCode::BackTab
+        );
     }
 }

@@ -6,8 +6,8 @@
 //! rules. Everything is sanitised first, so rendered content can never emit
 //! terminal control sequences.
 
-use crate::tui::{Modifier, Style};
 use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::utils::text::{ellipsize, sanitize, width};
 

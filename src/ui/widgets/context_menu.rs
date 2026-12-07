@@ -12,15 +12,28 @@ pub fn render(frame: &mut Frame, menu: &ContextMenu, theme: &Theme, hit_map: &mu
     if menu.items.is_empty() || screen.width < 12 || screen.height < 4 {
         return;
     }
-    let label_w = menu.items.iter().map(|i| width(&i.label)).max().unwrap_or(0);
+    let label_w = menu
+        .items
+        .iter()
+        .map(|i| width(&i.label))
+        .max()
+        .unwrap_or(0);
     let hint_w = menu.items.iter().map(|i| width(i.hint)).max().unwrap_or(0);
     // border + pad + icon(2) + space + label + gap + hint + pad + border
     let inner_w = (2 + 1 + label_w + 3 + hint_w).max(width(&menu.title) + 2) as u16;
     let w = (inner_w + 4).min(screen.width);
     let h = (menu.items.len() as u16 + 2).min(screen.height);
     // Open down-right of the pointer; flip when it would fall off screen.
-    let x = if menu.x + w > screen.right() { menu.x.saturating_sub(w) } else { menu.x + 1 };
-    let y = if menu.y + h > screen.bottom() { menu.y.saturating_sub(h) } else { menu.y + 1 };
+    let x = if menu.x + w > screen.right() {
+        menu.x.saturating_sub(w)
+    } else {
+        menu.x + 1
+    };
+    let y = if menu.y + h > screen.bottom() {
+        menu.y.saturating_sub(h)
+    } else {
+        menu.y + 1
+    };
     let area = Rect::new(x, y, w, h).intersection(screen);
 
     frame.render_widget(Clear, area);
@@ -31,7 +44,9 @@ pub fn render(frame: &mut Frame, menu: &ContextMenu, theme: &Theme, hit_map: &mu
         .style(Style::default().bg(theme.elevated).fg(theme.text))
         .title(Line::from(Span::styled(
             format!(" {} ", menu.title),
-            Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(theme.accent)
+                .add_modifier(Modifier::BOLD),
         )));
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -59,7 +74,11 @@ pub fn render(frame: &mut Frame, menu: &ContextMenu, theme: &Theme, hit_map: &mu
             row_y,
             icon,
             2,
-            base.fg(if selected { theme.selected_fg } else { theme.accent }),
+            base.fg(if selected {
+                theme.selected_fg
+            } else {
+                theme.accent
+            }),
         );
         x = nx.max(x + 2) + 1;
         frame.buffer_mut().set_stringn(
@@ -67,10 +86,16 @@ pub fn render(frame: &mut Frame, menu: &ContextMenu, theme: &Theme, hit_map: &mu
             row_y,
             &item.label,
             row.right().saturating_sub(x + hint_w as u16 + 2) as usize,
-            if selected { base.add_modifier(Modifier::BOLD) } else { base },
+            if selected {
+                base.add_modifier(Modifier::BOLD)
+            } else {
+                base
+            },
         );
         let hint_x = row.right().saturating_sub(width(item.hint) as u16 + 1);
-        frame.buffer_mut().set_string(hint_x, row_y, item.hint, base.fg(theme.muted));
+        frame
+            .buffer_mut()
+            .set_string(hint_x, row_y, item.hint, base.fg(theme.muted));
         hit_map.push(row, HitTarget::ContextItem(index));
     }
 }

@@ -1,19 +1,19 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use reddttytui::tui::TestTerminal;
-use reddttytui::media::ImageMode;
 use reddttytui::app::gallery::GalleryView;
 use reddttytui::app::post::PostView;
 use reddttytui::app::{App, Focus, View};
 use reddttytui::config::Settings;
 use reddttytui::event::ViewId;
 use reddttytui::media::ImageManager;
+use reddttytui::media::ImageMode;
 use reddttytui::models::{
     Comment, CommentSort, FeedRequest, FeedSort, FeedSpec, Post, Subreddit, TopRange,
 };
 use reddttytui::providers::ContentProvider;
 use reddttytui::providers::demo::DemoProvider;
+use reddttytui::tui::TestTerminal;
 use reddttytui::ui;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -517,7 +517,9 @@ async fn mouse_click_selects_and_double_click_opens_post() {
         .expect("second card should be visible");
     let (x, y) = (rect.x + 4, rect.y + 2);
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: x,
         row: y,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -525,7 +527,9 @@ async fn mouse_click_selects_and_double_click_opens_post() {
     });
     assert_eq!(app.current_feed().unwrap().selected, 1);
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: x,
         row: y,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -543,7 +547,8 @@ async fn mouse_wheel_scrolls_feed() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddttytui::app::hit::HitTarget::Pane(reddttytui::app::hit::Pane::FeedList)
+            area.target
+                == reddttytui::app::hit::HitTarget::Pane(reddttytui::app::hit::Pane::FeedList)
         })
         .map(|area| area.rect)
         .expect("feed pane hitbox");
@@ -569,12 +574,15 @@ async fn mouse_sidebar_click_navigates() {
         .hit_map
         .iter()
         .find(|area| {
-            area.target == reddttytui::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
+            area.target
+                == reddttytui::app::hit::HitTarget::Sidebar(FeedSpec::Subreddit("rust".into()))
         })
         .map(|area| area.rect)
         .expect("r/rust sidebar entry");
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: rect.x + 2,
         row: rect.y,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -597,7 +605,9 @@ async fn mouse_sort_tab_changes_sort() {
         .map(|area| area.rect)
         .expect("New sort tab");
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: rect.x + 1,
         row: rect.y,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -612,7 +622,9 @@ async fn mouse_click_outside_modal_closes_it() {
     app.open_help();
     let _terminal = draw(&mut app, 100, 30);
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: 0,
         row: 0,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -669,7 +681,9 @@ async fn mouse_double_click_comment_collapses() {
     let (x, y) = (rect.x + 3, rect.y);
     for _ in 0..2 {
         app.handle_mouse(reddttytui::tui::input::MouseEvent {
-            kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+            kind: reddttytui::tui::input::MouseEventKind::Down(
+                reddttytui::tui::input::MouseButton::Left,
+            ),
             column: x,
             row: y,
             modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -715,7 +729,9 @@ async fn mouse_gallery_arrows_change_image() {
         .map(|area| area.rect)
         .expect("gallery next hitbox");
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: rect.x + 1,
         row: rect.y + 1,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -760,7 +776,9 @@ async fn gallery_zoom_pan_and_thumbnail_strip_work() {
         .map(|area| area.rect)
         .expect("thumbnail hitbox");
     app.handle_mouse(reddttytui::tui::input::MouseEvent {
-        kind: reddttytui::tui::input::MouseEventKind::Down(reddttytui::tui::input::MouseButton::Left),
+        kind: reddttytui::tui::input::MouseEventKind::Down(
+            reddttytui::tui::input::MouseButton::Left,
+        ),
         column: thumb.x + 1,
         row: thumb.y + 1,
         modifiers: reddttytui::tui::input::KeyModifiers::NONE,
@@ -932,8 +950,8 @@ async fn status_bar_never_clips_quit_hint_at_common_widths() {
 
 #[tokio::test]
 async fn clipped_post_card_never_paints_over_bottom_border() {
-    use reddttytui::tui::Rect;
     use reddttytui::models::PostContent;
+    use reddttytui::tui::Rect;
     use reddttytui::ui::theme::Theme;
     use reddttytui::ui::widgets::post_card;
 
@@ -982,7 +1000,9 @@ async fn clipped_post_card_never_paints_over_bottom_border() {
         })
         .unwrap();
     let buffer = terminal.buffer();
-    let bottom: String = (0..60).map(|x| buffer.cell((x, 5)).unwrap().symbol).collect();
+    let bottom: String = (0..60)
+        .map(|x| buffer.cell((x, 5)).unwrap().symbol)
+        .collect();
     assert!(
         bottom.chars().all(|c| matches!(c, '─' | '╰' | '╯')),
         "clipped card bottom border was overwritten: {bottom:?}"
@@ -1315,7 +1335,10 @@ async fn filters_screen_lists_local_rules() {
         reddttytui::tui::input::KeyCode::Enter,
         reddttytui::tui::input::KeyModifiers::NONE,
     ));
-    assert!(matches!(app.modal, Some(reddttytui::app::Modal::Filters(_))));
+    assert!(matches!(
+        app.modal,
+        Some(reddttytui::app::Modal::Filters(_))
+    ));
     let terminal = draw(&mut app, 110, 34);
     let text = screen(&terminal);
     assert!(text.contains("Local filters"), "{text}");
@@ -1644,7 +1667,11 @@ async fn status_bar_hints_are_clickable_keys() {
         })
         .map(|area| area.rect)
         .expect("the s Sort hint is clickable");
-    app.handle_mouse(MouseEvent::new(MouseEventKind::Down(MouseButton::Left), sort.x, sort.y));
+    app.handle_mouse(MouseEvent::new(
+        MouseEventKind::Down(MouseButton::Left),
+        sort.x,
+        sort.y,
+    ));
     assert!(
         matches!(app.modal, Some(reddttytui::app::modal::Modal::Sort(_))),
         "clicking the hint did not open the sort menu"

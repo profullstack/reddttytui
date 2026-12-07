@@ -230,7 +230,11 @@ impl Theme {
         let c = Color::from_hq;
         let lift = |amount: f64| {
             t.surface.mix(
-                if t.dark { hqtui::Color::hex(0xffffff) } else { hqtui::Color::hex(0x000000) },
+                if t.dark {
+                    hqtui::Color::hex(0xffffff)
+                } else {
+                    hqtui::Color::hex(0x000000)
+                },
                 amount,
             )
         };

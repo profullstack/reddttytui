@@ -13,11 +13,17 @@ pub struct Span<'a> {
 
 impl<'a> Span<'a> {
     pub fn raw(content: impl Into<Cow<'a, str>>) -> Span<'a> {
-        Span { content: content.into(), style: Style::new() }
+        Span {
+            content: content.into(),
+            style: Style::new(),
+        }
     }
 
     pub fn styled(content: impl Into<Cow<'a, str>>, style: impl Into<Style>) -> Span<'a> {
-        Span { content: content.into(), style: style.into() }
+        Span {
+            content: content.into(),
+            style: style.into(),
+        }
     }
 
     pub fn style(mut self, style: impl Into<Style>) -> Span<'a> {
@@ -30,7 +36,10 @@ impl<'a> Span<'a> {
     }
 
     pub fn into_owned(self) -> Span<'static> {
-        Span { content: Cow::Owned(self.content.into_owned()), style: self.style }
+        Span {
+            content: Cow::Owned(self.content.into_owned()),
+            style: self.style,
+        }
     }
 }
 
@@ -122,7 +131,11 @@ impl std::fmt::Display for Line<'_> {
 
 impl<'a> From<Vec<Span<'a>>> for Line<'a> {
     fn from(spans: Vec<Span<'a>>) -> Line<'a> {
-        Line { spans, style: Style::new(), alignment: None }
+        Line {
+            spans,
+            style: Style::new(),
+            alignment: None,
+        }
     }
 }
 impl<'a> From<Span<'a>> for Line<'a> {
@@ -158,7 +171,9 @@ impl<'a> Text<'a> {
         match content.into() {
             Cow::Borrowed(s) => Text::from(s.split('\n').map(Line::from).collect::<Vec<_>>()),
             Cow::Owned(s) => Text::from(
-                s.split('\n').map(|l| Line::from(l.to_string())).collect::<Vec<_>>(),
+                s.split('\n')
+                    .map(|l| Line::from(l.to_string()))
+                    .collect::<Vec<_>>(),
             ),
         }
     }
@@ -179,7 +194,11 @@ impl<'a> Text<'a> {
 
 impl<'a> From<Vec<Line<'a>>> for Text<'a> {
     fn from(lines: Vec<Line<'a>>) -> Text<'a> {
-        Text { lines, style: Style::new(), alignment: None }
+        Text {
+            lines,
+            style: Style::new(),
+            alignment: None,
+        }
     }
 }
 impl<'a> From<Line<'a>> for Text<'a> {

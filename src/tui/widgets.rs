@@ -3,8 +3,8 @@
 
 use std::ops::BitOr;
 
-use hqtui::unicode::graphemes;
 use hqtui::BorderStyle;
+use hqtui::unicode::graphemes;
 
 use super::buffer::Buffer;
 use super::layout::{Alignment, Position, Rect};
@@ -88,19 +88,44 @@ pub struct Padding {
 }
 
 impl Padding {
-    pub const ZERO: Padding = Padding { left: 0, right: 0, top: 0, bottom: 0 };
+    pub const ZERO: Padding = Padding {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+    };
 
     pub const fn new(left: u16, right: u16, top: u16, bottom: u16) -> Padding {
-        Padding { left, right, top, bottom }
+        Padding {
+            left,
+            right,
+            top,
+            bottom,
+        }
     }
     pub const fn horizontal(n: u16) -> Padding {
-        Padding { left: n, right: n, top: 0, bottom: 0 }
+        Padding {
+            left: n,
+            right: n,
+            top: 0,
+            bottom: 0,
+        }
     }
     pub const fn vertical(n: u16) -> Padding {
-        Padding { left: 0, right: 0, top: n, bottom: n }
+        Padding {
+            left: 0,
+            right: 0,
+            top: n,
+            bottom: n,
+        }
     }
     pub const fn uniform(n: u16) -> Padding {
-        Padding { left: n, right: n, top: n, bottom: n }
+        Padding {
+            left: n,
+            right: n,
+            top: n,
+            bottom: n,
+        }
     }
 }
 
@@ -277,7 +302,10 @@ struct Glyph {
 
 impl<'a> Paragraph<'a> {
     pub fn new(text: impl Into<Text<'a>>) -> Paragraph<'a> {
-        Paragraph { text: text.into(), ..Default::default() }
+        Paragraph {
+            text: text.into(),
+            ..Default::default()
+        }
     }
     pub fn block(mut self, block: Block<'a>) -> Paragraph<'a> {
         self.block = Some(block);
@@ -315,7 +343,12 @@ impl<'a> Paragraph<'a> {
                     continue;
                 }
                 let space = g.value == ' ' as u32 || g.value == '\t' as u32;
-                out.push(Glyph { value: g.value, width: g.width, style, space });
+                out.push(Glyph {
+                    value: g.value,
+                    width: g.width,
+                    style,
+                    space,
+                });
             }
         }
         out
@@ -401,7 +434,9 @@ impl<'a> Paragraph<'a> {
                 .text
                 .lines
                 .iter()
-                .map(|line| Self::wrap_glyphs(Self::glyphs(line, Style::new()), inner as usize, trim).len())
+                .map(|line| {
+                    Self::wrap_glyphs(Self::glyphs(line, Style::new()), inner as usize, trim).len()
+                })
                 .sum(),
         }
     }
@@ -520,7 +555,11 @@ pub struct Frame<'a> {
 
 impl<'a> Frame<'a> {
     pub fn new(buffer: &'a mut Buffer, frame_count: u64) -> Frame<'a> {
-        Frame { buffer, cursor: None, frame_count }
+        Frame {
+            buffer,
+            cursor: None,
+            frame_count,
+        }
     }
     pub fn area(&self) -> Rect {
         self.buffer.area
@@ -555,13 +594,23 @@ mod tests {
 
     #[test]
     fn paragraph_word_wraps_and_trims() {
-        let buf = render(Paragraph::new("hello wider world").wrap(Wrap { trim: true }), 10, 3);
+        let buf = render(
+            Paragraph::new("hello wider world").wrap(Wrap { trim: true }),
+            10,
+            3,
+        );
         assert_eq!(buf.to_text(), "hello     \nwider     \nworld     \n");
     }
 
     #[test]
     fn paragraph_aligns_and_scrolls() {
-        let buf = render(Paragraph::new("a\nbb\nc").alignment(Alignment::Right).scroll((1, 0)), 4, 2);
+        let buf = render(
+            Paragraph::new("a\nbb\nc")
+                .alignment(Alignment::Right)
+                .scroll((1, 0)),
+            4,
+            2,
+        );
         assert_eq!(buf.to_text(), "  bb\n   c\n");
     }
 

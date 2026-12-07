@@ -1,8 +1,8 @@
 use crate::tui::Frame;
-use crate::tui::{Alignment, Rect};
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::Paragraph;
+use crate::tui::{Alignment, Rect};
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::app::gallery::GalleryView;
 use crate::app::hit::{HitMap, HitTarget, Pane};

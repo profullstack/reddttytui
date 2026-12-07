@@ -4,11 +4,11 @@
 
 use std::io;
 
+use hqtui::InputEvent;
 use hqtui::buffer::FrameBuffer;
 use hqtui::capabilities::{Capabilities, ColorDepth};
 use hqtui::diff::{Encoder, EncoderOptions};
 use hqtui::terminal::{Terminal as HqTerminal, TerminalOptions};
-use hqtui::InputEvent;
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -75,7 +75,10 @@ impl Terminal {
 
     pub fn size(&self) -> Size {
         let s = self.term.size();
-        Size::new(s.columns.min(u16::MAX as usize) as u16, s.rows.min(u16::MAX as usize) as u16)
+        Size::new(
+            s.columns.min(u16::MAX as usize) as u16,
+            s.rows.min(u16::MAX as usize) as u16,
+        )
     }
 
     /// True once SIGTERM/SIGHUP has asked us to leave.
@@ -182,7 +185,8 @@ impl Terminal {
         let area = Rect::new(0, 0, size.width, size.height);
         if area != self.buffer.area {
             self.buffer.resize(area);
-            self.previous.resize(area.width as usize, area.height as usize);
+            self.previous
+                .resize(area.width as usize, area.height as usize);
             self.force = true;
         }
         self.buffer.reset();
@@ -191,7 +195,9 @@ impl Terminal {
             render(&mut frame);
             frame.cursor()
         };
-        let result = self.encoder.encode(&self.previous, self.buffer.frame_buffer(), self.force);
+        let result = self
+            .encoder
+            .encode(&self.previous, self.buffer.frame_buffer(), self.force);
         self.force = false;
         let mut out = String::new();
         if !result.output.is_empty() {
@@ -226,7 +232,11 @@ pub struct TestTerminal {
 
 impl TestTerminal {
     pub fn new(width: u16, height: u16) -> TestTerminal {
-        TestTerminal { buffer: Buffer::empty(Rect::new(0, 0, width, height)), frames: 0, cursor: None }
+        TestTerminal {
+            buffer: Buffer::empty(Rect::new(0, 0, width, height)),
+            frames: 0,
+            cursor: None,
+        }
     }
 
     pub fn draw(&mut self, render: impl FnOnce(&mut Frame)) -> io::Result<()> {
@@ -254,7 +264,10 @@ impl TestTerminal {
     pub fn ansi(&self) -> String {
         hqtui::diff::encode_full(
             self.buffer.frame_buffer(),
-            EncoderOptions { colors: Some(ColorDepth::TrueColor), monochrome: false },
+            EncoderOptions {
+                colors: Some(ColorDepth::TrueColor),
+                monochrome: false,
+            },
         )
     }
 }

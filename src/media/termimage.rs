@@ -76,7 +76,9 @@ impl Encoded {
 enum Body {
     /// Row-major [top, bottom] colors, `size.width * size.height` entries.
     Blocks(Vec<[Color; 2]>),
-    Kitty { id: u32 },
+    Kitty {
+        id: u32,
+    },
 }
 
 /// An image already fitted to a cell grid.
@@ -172,7 +174,11 @@ fn next_id() -> u32 {
 
 /// Fit an image inside `cells`, keeping its aspect ratio. Returns the image
 /// and, in Kitty mode, the escape sequence that uploads it.
-pub fn encode(img: &DynamicImage, cells: Size, mode: ImageMode) -> Result<(TermImage, Option<String>), String> {
+pub fn encode(
+    img: &DynamicImage,
+    cells: Size,
+    mode: ImageMode,
+) -> Result<(TermImage, Option<String>), String> {
     if cells.width == 0 || cells.height == 0 {
         return Err("no room for the image".into());
     }
@@ -210,12 +216,20 @@ pub fn encode(img: &DynamicImage, cells: Size, mode: ImageMode) -> Result<(TermI
                     out.push([px(row * 2), px(row * 2 + 1)]);
                 }
             }
-            Ok((TermImage { size: Size::new(pw as u16, rows as u16), body: Body::Blocks(out) }, None))
+            Ok((
+                TermImage {
+                    size: Size::new(pw as u16, rows as u16),
+                    body: Body::Blocks(out),
+                },
+                None,
+            ))
         }
         ImageMode::Kitty { tmux } => {
             let max_px_w = cells.width as f64 * CELL_PX.0 as f64;
             let max_px_h = cells.height as f64 * CELL_PX.1 as f64;
-            let scale = (max_px_w / iw as f64).min(max_px_h / ih as f64).min(1.0_f64.max(scale_up(iw, ih)));
+            let scale = (max_px_w / iw as f64)
+                .min(max_px_h / ih as f64)
+                .min(1.0_f64.max(scale_up(iw, ih)));
             let pw = ((iw as f64 * scale).round() as u32).max(1);
             let ph = ((ih as f64 * scale).round() as u32).max(1);
             let cols = pw.div_ceil(CELL_PX.0).clamp(1, cells.width as u32) as u16;
@@ -227,7 +241,13 @@ pub fn encode(img: &DynamicImage, cells: Size, mode: ImageMode) -> Result<(TermI
                 .map_err(|e| format!("could not encode image: {e}"))?;
             let id = next_id();
             let upload = kitty_upload(id, cols, rows, &png, tmux);
-            Ok((TermImage { size: Size::new(cols, rows), body: Body::Kitty { id } }, Some(upload)))
+            Ok((
+                TermImage {
+                    size: Size::new(cols, rows),
+                    body: Body::Kitty { id },
+                },
+                Some(upload),
+            ))
         }
     }
 }
@@ -284,7 +304,12 @@ mod tests {
 
     #[test]
     fn halfblocks_fit_inside_and_keep_aspect() {
-        let (img, upload) = encode(&gradient(200, 100), Size::new(40, 40), ImageMode::HalfBlocks).unwrap();
+        let (img, upload) = encode(
+            &gradient(200, 100),
+            Size::new(40, 40),
+            ImageMode::HalfBlocks,
+        )
+        .unwrap();
         assert!(upload.is_none());
         assert_eq!(img.size().width, 40);
         // 200x100 at 40 px wide is 20 px tall = 10 rows.
@@ -304,8 +329,12 @@ mod tests {
 
     #[test]
     fn kitty_cells_are_single_width_placeholder_clusters() {
-        let (img, upload) =
-            encode(&gradient(100, 40), Size::new(10, 4), ImageMode::Kitty { tmux: false }).unwrap();
+        let (img, upload) = encode(
+            &gradient(100, 40),
+            Size::new(10, 4),
+            ImageMode::Kitty { tmux: false },
+        )
+        .unwrap();
         let upload = upload.unwrap();
         assert!(upload.starts_with("\x1b_Ga=T,U=1,f=100"));
         let mut buf = Buffer::empty(Rect::new(0, 0, 10, 4));
@@ -316,7 +345,10 @@ mod tests {
         let second = buf.cell((1, 0)).unwrap();
         assert!(second.symbol().starts_with(PLACEHOLDER));
         let id = img.kitty_id().unwrap();
-        assert_eq!(first.fg, Color::Rgb((id >> 16) as u8, (id >> 8) as u8, id as u8));
+        assert_eq!(
+            first.fg,
+            Color::Rgb((id >> 16) as u8, (id >> 8) as u8, id as u8)
+        );
     }
 
     #[test]

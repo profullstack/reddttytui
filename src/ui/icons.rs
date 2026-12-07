@@ -51,12 +51,42 @@ mod tests {
     #[test]
     fn every_name_we_use_exists_in_the_pack() {
         for name in [
-            "compass", "users", "star", "user-circle", "home", "zap", "search", "chat", "reddit",
-            "theme", "help", "log-in", "log-out", "book-open", "external-link", "bookmark", "eye",
-            "eye-off", "image", "info", "list", "arrow-up", "chevrons-left", "user", "refresh",
-            "sort", "command", "settings", "rocket", "user-plus", "check",
+            "compass",
+            "users",
+            "star",
+            "user-circle",
+            "home",
+            "zap",
+            "search",
+            "chat",
+            "reddit",
+            "theme",
+            "help",
+            "log-in",
+            "log-out",
+            "book-open",
+            "external-link",
+            "bookmark",
+            "eye",
+            "eye-off",
+            "image",
+            "info",
+            "list",
+            "arrow-up",
+            "chevrons-left",
+            "user",
+            "refresh",
+            "sort",
+            "command",
+            "settings",
+            "rocket",
+            "user-plus",
+            "check",
         ] {
-            assert!(hqtui::icon_glyphs(name).is_some(), "OpenIcon has no `{name}`");
+            assert!(
+                hqtui::icon_glyphs(name).is_some(),
+                "OpenIcon has no `{name}`"
+            );
         }
     }
 }

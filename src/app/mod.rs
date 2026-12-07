@@ -14,10 +14,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::tui::Rect;
 use crate::tui::input::{
     KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use crate::tui::Rect;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::config::Settings;
@@ -4287,7 +4287,11 @@ impl App {
             }
             MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
                 if let Some(menu) = &mut self.context_menu {
-                    menu.move_by(if mouse.kind == MouseEventKind::ScrollDown { 1 } else { -1 });
+                    menu.move_by(if mouse.kind == MouseEventKind::ScrollDown {
+                        1
+                    } else {
+                        -1
+                    });
                 }
                 self.dirty = true;
                 true
@@ -4364,9 +4368,8 @@ impl App {
             }
             MouseEventKind::Moved => {
                 let target = self.hit_map.hit_at(mouse.column, mouse.row).cloned();
-                let target = target.filter(|t| {
-                    !matches!(t, HitTarget::Pane(_) | HitTarget::ModalBody)
-                });
+                let target =
+                    target.filter(|t| !matches!(t, HitTarget::Pane(_) | HitTarget::ModalBody));
                 if target != self.hover {
                     self.hover = target;
                     self.dirty = true;

@@ -131,7 +131,12 @@ pub struct Style {
 
 impl Style {
     pub const fn new() -> Style {
-        Style { fg: None, bg: None, add_modifier: Modifier(0), sub_modifier: Modifier(0) }
+        Style {
+            fg: None,
+            bg: None,
+            add_modifier: Modifier(0),
+            sub_modifier: Modifier(0),
+        }
     }
 
     /// A style that clears everything back to the terminal default.
@@ -217,8 +222,12 @@ mod tests {
 
     #[test]
     fn patch_layers_like_a_stack() {
-        let base = Style::new().fg(Color::Rgb(1, 1, 1)).add_modifier(Modifier::BOLD);
-        let top = Style::new().bg(Color::Rgb(2, 2, 2)).remove_modifier(Modifier::BOLD);
+        let base = Style::new()
+            .fg(Color::Rgb(1, 1, 1))
+            .add_modifier(Modifier::BOLD);
+        let top = Style::new()
+            .bg(Color::Rgb(2, 2, 2))
+            .remove_modifier(Modifier::BOLD);
         let merged = base.patch(top);
         assert_eq!(merged.fg, Some(Color::Rgb(1, 1, 1)));
         assert_eq!(merged.bg, Some(Color::Rgb(2, 2, 2)));

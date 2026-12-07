@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 
 use crate::tui::Frame;
 use crate::tui::{Alignment, Rect};
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::{Block, BorderType, Borders, Clear, Padding, Paragraph, Wrap};
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::app::health::{SourceHealth, format_age, format_duration};
 use crate::app::help::{HelpModal, columns_for_width, modal_height};

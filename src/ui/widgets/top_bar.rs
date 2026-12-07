@@ -1,8 +1,8 @@
 use crate::tui::Frame;
-use crate::tui::{Constraint, Layout, Rect};
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::Paragraph;
+use crate::tui::{Constraint, Layout, Rect};
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::ui::theme::Theme;
 use crate::utils::text::{ellipsize, width};
@@ -92,7 +92,10 @@ pub fn render(
 
     let left = Line::from(vec![
         brand,
-        Span::styled(theme_chip(area.width), Style::default().fg(theme.accent).bg(theme.surface_alt)),
+        Span::styled(
+            theme_chip(area.width),
+            Style::default().fg(theme.accent).bg(theme.surface_alt),
+        ),
         Span::styled(" › ", Style::default().fg(theme.muted)),
         Span::styled(title, Style::default().fg(theme.text_dim)),
     ]);
@@ -158,10 +161,16 @@ pub fn register_hits(
         return;
     }
     let brand_w = width(&brand_text(area.width)) as u16;
-    hit_map.push(Rect::new(area.x, area.y, brand_w, 1), HitTarget::Sidebar(crate::models::FeedSpec::Home));
+    hit_map.push(
+        Rect::new(area.x, area.y, brand_w, 1),
+        HitTarget::Sidebar(crate::models::FeedSpec::Home),
+    );
     let theme_w = width(&theme_chip(area.width)) as u16;
     if theme_w > 0 {
-        hit_map.push(Rect::new(area.x + brand_w, area.y, theme_w, 1), HitTarget::Command(CommandId::ThemeNext));
+        hit_map.push(
+            Rect::new(area.x + brand_w, area.y, theme_w, 1),
+            HitTarget::Command(CommandId::ThemeNext),
+        );
     }
     if right_width == 0 || right_width >= area.width {
         return;
@@ -169,7 +178,10 @@ pub fn register_hits(
     let right_x = area.right() - right_width;
     let help_w: u16 = if show_help { 10 } else { 0 };
     let badge_w = right_width.saturating_sub(help_w);
-    hit_map.push(Rect::new(right_x, area.y, badge_w, 1), HitTarget::Command(CommandId::ChangeSource));
+    hit_map.push(
+        Rect::new(right_x, area.y, badge_w, 1),
+        HitTarget::Command(CommandId::ChangeSource),
+    );
     if show_help {
         hit_map.push(
             Rect::new(area.right() - help_w, area.y, help_w, 1),

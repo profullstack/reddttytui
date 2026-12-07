@@ -2,9 +2,9 @@ use std::collections::HashSet;
 
 use crate::tui::Frame;
 use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span, Text};
 use crate::tui::{Block, Borders, Paragraph, Wrap};
+use crate::tui::{Line, Span, Text};
+use crate::tui::{Modifier, Style};
 
 use crate::app::Focus;
 use crate::app::hit::{HitMap, HitTarget, Pane};
@@ -427,7 +427,11 @@ fn render_metrics(frame: &mut Frame, area: Rect, post: &Post, theme: &Theme) {
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("    {} {} comments", crate::ui::icons::comments(), format_count(post.num_comments as i64)),
+            format!(
+                "    {} {} comments",
+                crate::ui::icons::comments(),
+                format_count(post.num_comments as i64)
+            ),
             Style::default().fg(theme.text_dim),
         ),
         Span::styled(

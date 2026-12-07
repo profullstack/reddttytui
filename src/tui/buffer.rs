@@ -6,7 +6,7 @@
 //! measures width, interns grapheme clusters and refuses escape sequences.
 
 use hqtui::buffer::FrameBuffer;
-use hqtui::unicode::{cell_text, graphemes, CONTINUATION};
+use hqtui::unicode::{CONTINUATION, cell_text, graphemes};
 
 use super::layout::{Position, Rect};
 use super::style::{Color, Modifier, Style};
@@ -35,7 +35,10 @@ impl CellView {
 
 impl Buffer {
     pub fn empty(area: Rect) -> Buffer {
-        Buffer { area, fb: FrameBuffer::new(area.width as usize, area.height as usize) }
+        Buffer {
+            area,
+            fb: FrameBuffer::new(area.width as usize, area.height as usize),
+        }
     }
 
     pub fn frame_buffer(&self) -> &FrameBuffer {
@@ -100,7 +103,14 @@ impl Buffer {
     }
 
     /// Write one grapheme. Returns the columns it took (0 when clipped).
-    fn put(&mut self, x: u16, y: u16, value: hqtui::unicode::Cell, width: usize, style: Style) -> usize {
+    fn put(
+        &mut self,
+        x: u16,
+        y: u16,
+        value: hqtui::unicode::Cell,
+        width: usize,
+        style: Style,
+    ) -> usize {
         let Some((lx, ly)) = self.local(x, y) else {
             return 0;
         };
@@ -173,7 +183,11 @@ impl Buffer {
         let i = self.index(p.x, p.y)?;
         let raw = self.fb.chars[i];
         Some(CellView {
-            symbol: if raw == CONTINUATION { String::new() } else { cell_text(raw) },
+            symbol: if raw == CONTINUATION {
+                String::new()
+            } else {
+                cell_text(raw)
+            },
             fg: Color::from_hq(self.fb.fg[i]),
             bg: Color::from_hq(self.fb.bg[i]),
             modifier: Modifier::from_hq(self.fb.attrs[i]),
@@ -183,7 +197,11 @@ impl Buffer {
     pub fn cell_mut(&mut self, position: impl Into<Position>) -> Option<CellMut<'_>> {
         let p = position.into();
         self.index(p.x, p.y)?;
-        Some(CellMut { buffer: self, x: p.x, y: p.y })
+        Some(CellMut {
+            buffer: self,
+            x: p.x,
+            y: p.y,
+        })
     }
 
     /// Copy one raw cell (glyph, colors, attributes) from another buffer.
@@ -233,7 +251,8 @@ impl CellMut<'_> {
 
     pub fn set_symbol(&mut self, symbol: &str) -> &mut Self {
         if let Some(g) = graphemes(symbol).into_iter().next() {
-            self.buffer.put(self.x, self.y, g.value, g.width.max(1), Style::new());
+            self.buffer
+                .put(self.x, self.y, g.value, g.width.max(1), Style::new());
         } else {
             self.buffer.put(self.x, self.y, 32, 1, Style::new());
         }

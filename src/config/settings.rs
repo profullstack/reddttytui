@@ -505,11 +505,16 @@ impl Settings {
     /// for a one-time settings migration; they are never used after the new
     /// directory exists.
     pub fn legacy_config_dirs() -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = LEGACY_APP_DIRS.iter().map(|d| Self::config_root().join(d)).collect();
+        let mut dirs: Vec<PathBuf> = LEGACY_APP_DIRS
+            .iter()
+            .map(|d| Self::config_root().join(d))
+            .collect();
         #[cfg(target_os = "macos")]
         {
             if let Some(home) = dirs::home_dir() {
-                for d in LEGACY_APP_DIRS { dirs.push(home.join("Library").join("Application Support").join(d)); }
+                for d in LEGACY_APP_DIRS {
+                    dirs.push(home.join("Library").join("Application Support").join(d));
+                }
             }
         }
         dirs.sort();
@@ -712,7 +717,8 @@ impl Settings {
             self.reddit.user_agent = default_user_agent();
         }
         if !self.reddit.user_agent.contains("reddttytui") {
-            warnings.push("user_agent should identify ReddTTYtui and a contact URL/username.".into());
+            warnings
+                .push("user_agent should identify ReddTTYtui and a contact URL/username.".into());
         }
 
         let instance = self.provider.html.redlib_instance.trim().to_string();

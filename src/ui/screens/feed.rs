@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use crate::tui::Frame;
 use crate::tui::Buffer;
+use crate::tui::Frame;
 use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::{Block, Borders, Paragraph, Wrap};
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::app::Focus;
 use crate::app::feed::FeedView;

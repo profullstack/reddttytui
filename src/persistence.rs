@@ -263,7 +263,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("reddttytui-persist-{tag}-{}", unique_suffix()));
+        let path =
+            std::env::temp_dir().join(format!("reddttytui-persist-{tag}-{}", unique_suffix()));
         fs::create_dir_all(&path).unwrap();
         path
     }

@@ -103,7 +103,11 @@ impl RedditProvider {
                 "Set REDDTTYTUI_REDDIT_CLIENT_ID and REDDTTYTUI_REDDIT_CLIENT_SECRET, or add them to the config file.".into(),
             ));
         }
-        if !config.user_agent.to_ascii_lowercase().contains("reddttytui") {
+        if !config
+            .user_agent
+            .to_ascii_lowercase()
+            .contains("reddttytui")
+        {
             return Err(ProviderError::InvalidInput(
                 "user_agent must identify ReddTTYtui (Reddit requires a descriptive, unique User-Agent).".into(),
             ));

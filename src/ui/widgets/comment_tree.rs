@@ -1,8 +1,8 @@
 use crate::tui::Frame;
-use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span, Text};
 use crate::tui::Paragraph;
+use crate::tui::Rect;
+use crate::tui::{Line, Span, Text};
+use crate::tui::{Modifier, Style};
 
 use crate::app::Focus;
 use crate::app::hit::{HitMap, HitTarget, Pane};

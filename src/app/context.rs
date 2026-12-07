@@ -15,12 +15,22 @@ pub struct ContextItem {
 }
 
 impl ContextItem {
-    pub fn new(icon: &'static str, label: impl Into<String>, hint: &'static str, code: KeyCode) -> Self {
+    pub fn new(
+        icon: &'static str,
+        label: impl Into<String>,
+        hint: &'static str,
+        code: KeyCode,
+    ) -> Self {
         let modifiers = match code {
             KeyCode::Char(c) if c.is_uppercase() => KeyModifiers::SHIFT,
             _ => KeyModifiers::NONE,
         };
-        ContextItem { icon, label: label.into(), hint, key: KeyEvent::new(code, modifiers) }
+        ContextItem {
+            icon,
+            label: label.into(),
+            hint,
+            key: KeyEvent::new(code, modifiers),
+        }
     }
 }
 
@@ -36,7 +46,13 @@ pub struct ContextMenu {
 
 impl ContextMenu {
     pub fn new(x: u16, y: u16, title: impl Into<String>, items: Vec<ContextItem>) -> Self {
-        ContextMenu { x, y, title: title.into(), items, selected: 0 }
+        ContextMenu {
+            x,
+            y,
+            title: title.into(),
+            items,
+            selected: 0,
+        }
     }
 
     pub fn move_by(&mut self, delta: isize) {
@@ -52,13 +68,24 @@ impl ContextMenu {
     }
 
     /// Actions on one feed post.
-    pub fn for_post(x: u16, y: u16, title: &str, has_image: bool, bookmarked: bool, read: bool) -> Self {
+    pub fn for_post(
+        x: u16,
+        y: u16,
+        title: &str,
+        has_image: bool,
+        bookmarked: bool,
+        read: bool,
+    ) -> Self {
         let mut items = vec![
             ContextItem::new("book-open", "Open post", "Enter", KeyCode::Enter),
             ContextItem::new("external-link", "Open in browser", "o", KeyCode::Char('o')),
             ContextItem::new(
                 "bookmark",
-                if bookmarked { "Remove bookmark" } else { "Bookmark" },
+                if bookmarked {
+                    "Remove bookmark"
+                } else {
+                    "Bookmark"
+                },
                 "b",
                 KeyCode::Char('b'),
             ),
@@ -70,9 +97,19 @@ impl ContextMenu {
             ),
         ];
         if has_image {
-            items.push(ContextItem::new("image", "View image", "v", KeyCode::Char('v')));
+            items.push(ContextItem::new(
+                "image",
+                "View image",
+                "v",
+                KeyCode::Char('v'),
+            ));
         }
-        items.push(ContextItem::new("info", "Community info", "i", KeyCode::Char('i')));
+        items.push(ContextItem::new(
+            "info",
+            "Community info",
+            "i",
+            KeyCode::Char('i'),
+        ));
         ContextMenu::new(x, y, title, items)
     }
 

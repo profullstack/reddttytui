@@ -7,15 +7,15 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 use reddttytui::app::App;
-use reddttytui::media::ImageMode;
-use reddttytui::tui::Terminal;
-use reddttytui::tui::input::Event;
 use reddttytui::cli::{Cli, ThemeArg};
 use reddttytui::config::{ImageProtocolSetting, ProviderKind, Settings, ThemeMode};
 use reddttytui::event::AppEvent;
 use reddttytui::media::ImageManager;
+use reddttytui::media::ImageMode;
 use reddttytui::models::{FeedSort, FeedSpec};
 use reddttytui::providers;
+use reddttytui::tui::Terminal;
+use reddttytui::tui::input::Event;
 use reddttytui::utils::text::normalize_subreddit;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tracing_subscriber::EnvFilter;
@@ -409,8 +409,8 @@ fn init_logging() {
         Some(file) => BoxMakeWriter::new(Mutex::new(file)),
         None => BoxMakeWriter::new(std::io::stderr),
     };
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("reddttytui=info,warn"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("reddttytui=info,warn"));
     let _ = tracing_subscriber::fmt()
         .with_writer(writer)
         .with_ansi(false)
@@ -503,7 +503,11 @@ fn print_diagnostics(
     );
     println!(
         "icons: {} (set NERD_FONT=1 if your terminal font has Nerd Font glyphs)",
-        format!("{:?}", hqtui::icons::icon_mode_in(&hqtui::capabilities::process_env())).to_lowercase()
+        format!(
+            "{:?}",
+            hqtui::icons::icon_mode_in(&hqtui::capabilities::process_env())
+        )
+        .to_lowercase()
     );
 
     if !warnings.is_empty() {

@@ -13,15 +13,15 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use reddttytui::tui::TestTerminal;
-use reddttytui::media::ImageMode;
 use reddttytui::app::post::PostView;
 use reddttytui::app::{App, Focus, View};
 use reddttytui::config::Settings;
 use reddttytui::event::{AppEvent, ViewId};
 use reddttytui::media::ImageManager;
+use reddttytui::media::ImageMode;
 use reddttytui::models::{Comment, CommentSort, Post, PostContent};
 use reddttytui::providers::demo::DemoProvider;
+use reddttytui::tui::TestTerminal;
 use reddttytui::ui;
 use tokio::sync::mpsc::unbounded_channel;
 

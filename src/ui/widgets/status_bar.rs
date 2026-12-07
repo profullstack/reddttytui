@@ -1,11 +1,11 @@
 use crate::tui::Frame;
-use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::Paragraph;
+use crate::tui::Rect;
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
-use crate::app::modal::TextKind;
 use crate::app::hit::{HitMap, HitTarget};
+use crate::app::modal::TextKind;
 use crate::app::{Focus, Modal, View};
 use crate::tui::input::{KeyCode, KeyEvent, KeyModifiers};
 use crate::ui::theme::Theme;
@@ -225,12 +225,17 @@ pub fn render(
         let hovered = target.is_some() && target.as_ref() == hover;
         let (key_style, desc_style) = if hovered {
             (
-                Style::default().fg(theme.on_accent).bg(theme.accent).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(theme.on_accent)
+                    .bg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
                 Style::default().fg(theme.text).bg(theme.selected_bg),
             )
         } else {
             (
-                Style::default().fg(theme.accent).add_modifier(Modifier::BOLD),
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD),
                 Style::default().fg(theme.text_dim),
             )
         };

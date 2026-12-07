@@ -1,5 +1,5 @@
-use lru::LruCache;
 use super::termimage::TermImage;
+use lru::LruCache;
 
 /// A cropped/zoomed view of an image. `zoom` is a percentage where 100 means
 /// the whole image fitted to the target; 200 shows half the width/height.

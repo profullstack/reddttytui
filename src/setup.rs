@@ -6,12 +6,12 @@
 
 use std::io;
 
+use reddttytui::config::{presets, validate_html_base};
 use reddttytui::tui::Terminal;
 use reddttytui::tui::{Alignment, Rect};
-use reddttytui::tui::{Modifier, Style};
-use reddttytui::tui::{Line, Span};
 use reddttytui::tui::{Block, BorderType, Borders, Clear, Paragraph, Wrap};
-use reddttytui::config::{presets, validate_html_base};
+use reddttytui::tui::{Line, Span};
+use reddttytui::tui::{Modifier, Style};
 use reddttytui::ui::layout;
 use reddttytui::ui::theme::Theme;
 
@@ -52,10 +52,12 @@ pub fn run(terminal: &mut Terminal, no_color: bool) -> io::Result<Option<SetupCh
             {
                 match &mut mode {
                     Mode::List => match key.code {
-                        reddttytui::tui::input::KeyCode::Char('j') | reddttytui::tui::input::KeyCode::Down => {
+                        reddttytui::tui::input::KeyCode::Char('j')
+                        | reddttytui::tui::input::KeyCode::Down => {
                             selected = (selected + 1).min(last);
                         }
-                        reddttytui::tui::input::KeyCode::Char('k') | reddttytui::tui::input::KeyCode::Up => {
+                        reddttytui::tui::input::KeyCode::Char('k')
+                        | reddttytui::tui::input::KeyCode::Up => {
                             selected = selected.saturating_sub(1);
                         }
                         reddttytui::tui::input::KeyCode::PageDown => {
@@ -75,7 +77,8 @@ pub fn run(terminal: &mut Terminal, no_color: bool) -> io::Result<Option<SetupCh
                                 error: None,
                             };
                         }
-                        reddttytui::tui::input::KeyCode::Esc | reddttytui::tui::input::KeyCode::Char('q') => {
+                        reddttytui::tui::input::KeyCode::Esc
+                        | reddttytui::tui::input::KeyCode::Char('q') => {
                             return Ok(None);
                         }
                         _ => {}
@@ -171,7 +174,12 @@ fn render_confirm_custom(frame: &mut reddttytui::tui::Frame, url: &str, theme: &
     );
 }
 
-fn render_custom(frame: &mut reddttytui::tui::Frame, value: &str, error: Option<&str>, theme: &Theme) {
+fn render_custom(
+    frame: &mut reddttytui::tui::Frame,
+    value: &str,
+    error: Option<&str>,
+    theme: &Theme,
+) {
     let area = frame.area();
     frame.render_widget(Block::default().style(theme.base()), area);
     let width = area.width.saturating_sub(4).min(78);

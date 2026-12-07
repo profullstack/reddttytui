@@ -7,8 +7,8 @@ pub mod status_bar;
 pub mod top_bar;
 
 use crate::tui::Frame;
-use crate::tui::{Position, Rect};
 use crate::tui::Style;
+use crate::tui::{Position, Rect};
 
 use crate::ui::theme::Theme;
 
@@ -82,8 +82,7 @@ pub fn draw_rule(frame: &mut Frame, area: Rect, theme: &Theme) {
     }
     let text = "─".repeat(area.width as usize);
     frame.render_widget(
-        crate::tui::Paragraph::new(text)
-            .style(Style::default().fg(theme.border).bg(theme.bg)),
+        crate::tui::Paragraph::new(text).style(Style::default().fg(theme.border).bg(theme.bg)),
         area,
     );
 }

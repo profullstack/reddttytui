@@ -1,11 +1,11 @@
 //! Post card: the primary visual unit of the feed.
 
-use crate::tui::Frame;
 use crate::tui::Buffer;
+use crate::tui::Frame;
 use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::{Block, BorderType, Borders, Padding, Paragraph, Widget, Wrap};
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::config::Settings;
 use crate::media::renderer::{ImageManager, ImageStatus};
@@ -430,7 +430,11 @@ pub fn render_buffer(
         ),
         Span::styled("   ", Style::default()),
         Span::styled(
-            format!("{} {}", crate::ui::icons::comments(), format_count(post.num_comments as i64)),
+            format!(
+                "{} {}",
+                crate::ui::icons::comments(),
+                format_count(post.num_comments as i64)
+            ),
             Style::default().fg(theme.text_dim),
         ),
         Span::styled("   ", Style::default()),

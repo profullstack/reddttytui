@@ -1,8 +1,8 @@
 use crate::tui::Frame;
-use crate::tui::Rect;
-use crate::tui::{Modifier, Style};
-use crate::tui::{Line, Span};
 use crate::tui::Paragraph;
+use crate::tui::Rect;
+use crate::tui::{Line, Span};
+use crate::tui::{Modifier, Style};
 
 use crate::app::feed::FeedView;
 use crate::app::hit::{HitMap, HitTarget};

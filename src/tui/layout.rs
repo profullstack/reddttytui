@@ -52,7 +52,12 @@ pub struct Rect {
 }
 
 impl Rect {
-    pub const ZERO: Rect = Rect { x: 0, y: 0, width: 0, height: 0 };
+    pub const ZERO: Rect = Rect {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+    };
 
     /// Width and height are clipped so the rectangle never runs past u16::MAX.
     pub const fn new(x: u16, y: u16, width: u16, height: u16) -> Rect {
@@ -85,7 +90,10 @@ impl Rect {
         self.y.saturating_add(self.height)
     }
     pub const fn as_size(self) -> Size {
-        Size { width: self.width, height: self.height }
+        Size {
+            width: self.width,
+            height: self.height,
+        }
     }
 
     pub const fn contains(self, position: Position) -> bool {
@@ -134,7 +142,12 @@ impl Rect {
     }
 
     pub fn to_hq(self) -> hqtui::Rect {
-        hqtui::Rect::new(self.x as isize, self.y as isize, self.width as usize, self.height as usize)
+        hqtui::Rect::new(
+            self.x as isize,
+            self.y as isize,
+            self.width as usize,
+            self.height as usize,
+        )
     }
 }
 
@@ -146,7 +159,10 @@ pub struct Margin {
 
 impl Margin {
     pub const fn new(horizontal: u16, vertical: u16) -> Margin {
-        Margin { horizontal, vertical }
+        Margin {
+            horizontal,
+            vertical,
+        }
     }
 }
 
@@ -175,11 +191,17 @@ pub struct Layout {
 
 impl Layout {
     pub fn vertical(constraints: impl IntoIterator<Item = Constraint>) -> Layout {
-        Layout { axis: Axis::Vertical, constraints: constraints.into_iter().collect() }
+        Layout {
+            axis: Axis::Vertical,
+            constraints: constraints.into_iter().collect(),
+        }
     }
 
     pub fn horizontal(constraints: impl IntoIterator<Item = Constraint>) -> Layout {
-        Layout { axis: Axis::Horizontal, constraints: constraints.into_iter().collect() }
+        Layout {
+            axis: Axis::Horizontal,
+            constraints: constraints.into_iter().collect(),
+        }
     }
 
     pub fn split(&self, area: Rect) -> Vec<Rect> {
@@ -237,7 +259,11 @@ impl Layout {
                     if *w == 0 {
                         continue;
                     }
-                    let share = if i == last { spare - given } else { spare * w / weight_sum };
+                    let share = if i == last {
+                        spare - given
+                    } else {
+                        spare * w / weight_sum
+                    };
                     sizes[i] += share;
                     given += share;
                 }
