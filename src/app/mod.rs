@@ -585,6 +585,12 @@ impl App {
     /// the navigation stack is replaced with new view ids.
     pub fn reload_provider(&mut self) {
         let setup = crate::providers::build_provider(&self.settings, false);
+        self.reload_provider_with(setup);
+    }
+
+    /// Install an already-built provider (an account switch builds one for
+    /// the chosen account) and restart navigation on it.
+    pub fn reload_provider_with(&mut self, setup: crate::providers::ProviderSetup) {
         self.provider = setup.provider;
         self.demo = setup.demo;
         self.provider_label = self.provider.display_name();
