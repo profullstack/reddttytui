@@ -77,10 +77,11 @@ pub fn render_modal(
         Modal::Appearance(modal) => render_appearance(frame, area, modal, settings, theme, hit_map),
         Modal::CommandPalette(modal) => render_command_palette(frame, area, modal, theme, hit_map),
         Modal::Recovery(modal) => render_recovery(frame, area, modal, theme, hit_map),
+        Modal::Compose(modal) => super::compose::render_compose(frame, area, modal, theme, hit_map),
     }
 }
 
-fn modal_frame(frame: &mut Frame, rect: Rect, title: &str, theme: &Theme) {
+pub(crate) fn modal_frame(frame: &mut Frame, rect: Rect, title: &str, theme: &Theme) {
     frame.render_widget(Clear, rect);
     let block = Block::default()
         .title(Line::from(Span::styled(
@@ -104,7 +105,7 @@ fn modal_frame(frame: &mut Frame, rect: Rect, title: &str, theme: &Theme) {
     let _ = inner;
 }
 
-fn inner_of(rect: Rect) -> Rect {
+pub(crate) fn inner_of(rect: Rect) -> Rect {
     Rect::new(
         rect.x + 2,
         rect.y + 1,

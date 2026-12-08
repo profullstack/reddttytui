@@ -37,6 +37,7 @@ impl App {
             last_click: None,
             hover: None,
             context_menu: None,
+            compose_draft: None,
             accounts: None,
             accounts_panel: None,
             account_label: None,
@@ -98,6 +99,40 @@ impl ContentProvider for TestProvider {
             demo: true,
             ..Default::default()
         }
+    }
+    async fn get_feed(&self, _request: FeedRequest) -> Result<FeedPage, ProviderError> {
+        Ok(FeedPage::default())
+    }
+    async fn get_post(&self, _post_id: &str) -> Result<Post, ProviderError> {
+        Err(ProviderError::NotFound("test".into()))
+    }
+    async fn get_comments(
+        &self,
+        _post_id: &str,
+        _sort: CommentSort,
+    ) -> Result<Vec<Comment>, ProviderError> {
+        Ok(Vec::new())
+    }
+    async fn get_subreddit(&self, _name: &str) -> Result<Subreddit, ProviderError> {
+        Err(ProviderError::NotFound("test".into()))
+    }
+    fn can_write(&self) -> bool {
+        true
+    }
+}
+
+struct ReadOnlyProvider;
+
+#[async_trait::async_trait]
+impl ContentProvider for ReadOnlyProvider {
+    fn name(&self) -> &'static str {
+        "read-only"
+    }
+    fn is_demo(&self) -> bool {
+        false
+    }
+    fn capabilities(&self) -> crate::providers::ProviderCapabilities {
+        crate::providers::ProviderCapabilities::default()
     }
     async fn get_feed(&self, _request: FeedRequest) -> Result<FeedPage, ProviderError> {
         Ok(FeedPage::default())
@@ -2080,4 +2115,183 @@ fn gallery_back_returns_to_the_bookmarked_post_not_the_list() {
     app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(matches!(app.nav.last(), Some(View::Post(_))));
     assert!(app.modal.is_none(), "gallery pop must not reopen bookmarks");
+}
+
+fn press(app: &mut App, code: KeyCode) {
+    app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        if c == '\n' {
+            press(app, KeyCode::Enter);
+        } else {
+            app.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+    }
+}
+
+fn compose(app: &App) -> &compose::ComposeModal {
+    match &app.modal {
+        Some(Modal::Compose(modal)) => modal,
+        other => panic!("compose box not open: {other:?}"),
+    }
+}
+
+#[test]
+fn c_replies_to_the_selected_comment_and_esc_keeps_a_draft() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    let mut root = Comment::new("a", "alice", "Root");
+    root.replies.push(Comment::new("b", "bob", "Child"));
+    push_post_view(&mut app, vec![root]);
+    app.prepare();
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Char('c'));
+    match &compose(&app).target {
+        compose::ComposeTarget::Comment {
+            parent,
+            replying_to,
+            ..
+        } => {
+            assert_eq!(parent, "t1_b");
+            assert_eq!(replying_to, "u/bob");
+        }
+        other => panic!("{other:?}"),
+    }
+    type_text(&mut app, "hi\nthere");
+    assert_eq!(compose(&app).body.text, "hi\nthere");
+    // q and letters are text here, not shortcuts.
+    type_text(&mut app, "q");
+    assert!(!app.should_quit);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.modal.is_none());
+    assert!(app.compose_draft.is_some());
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(compose(&app).body.text, "hi\nthereq");
+}
+
+#[test]
+fn c_on_the_post_body_comments_on_the_post() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    push_post_view(&mut app, vec![Comment::new("a", "alice", "Root")]);
+    app.prepare();
+    app.focus = Focus::PostBody;
+    press(&mut app, KeyCode::Char('c'));
+    match &compose(&app).target {
+        compose::ComposeTarget::Comment { parent, .. } => assert!(parent.starts_with("t3_")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn arrows_reach_send_and_a_successful_reply_closes_the_box() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    push_post_view(&mut app, vec![Comment::new("a", "alice", "Root")]);
+    app.prepare();
+    press(&mut app, KeyCode::Char('c'));
+    // Sending an empty reply explains instead of sending.
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(compose(&app).error.is_some());
+    assert!(compose(&app).sending.is_none());
+    type_text(&mut app, "Nice post");
+    press(&mut app, KeyCode::Down);
+    assert_eq!(compose(&app).field, compose::ComposeField::Send);
+    press(&mut app, KeyCode::Enter);
+    let request = compose(&app).sending.expect("sending");
+    let view = app.current_id().unwrap();
+    app.handle_event(AppEvent::CommentSubmitted {
+        view,
+        request,
+        result: Ok(Comment::new("z", "you", "Nice post")),
+    });
+    assert!(app.modal.is_none());
+    assert!(app.compose_draft.is_none());
+    assert!(
+        app.notifications
+            .iter()
+            .any(|n| n.text.contains("Reply posted"))
+    );
+}
+
+#[test]
+fn a_refused_reply_keeps_the_text_and_shows_why() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    push_post_view(&mut app, vec![Comment::new("a", "alice", "Root")]);
+    app.prepare();
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "hello");
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    let request = compose(&app).sending.expect("sending");
+    let view = app.current_id().unwrap();
+    app.handle_event(AppEvent::CommentSubmitted {
+        view,
+        request,
+        result: Err(ProviderError::Forbidden("no submit scope".into())),
+    });
+    let modal = compose(&app);
+    assert_eq!(modal.body.text, "hello");
+    assert!(modal.error.as_deref().unwrap().contains("no submit scope"));
+    assert!(modal.sending.is_none());
+}
+
+#[test]
+fn new_post_from_a_feed_validates_with_arrow_navigation() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.focus = Focus::Feed;
+    press(&mut app, KeyCode::Char('c'));
+    assert!(compose(&app).is_post());
+    assert_eq!(compose(&app).field, compose::ComposeField::Subreddit);
+    type_text(&mut app, "rust");
+    press(&mut app, KeyCode::Down);
+    assert_eq!(compose(&app).field, compose::ComposeField::Title);
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    assert!(compose(&app).error.is_some());
+    assert_eq!(compose(&app).field, compose::ComposeField::Title);
+    type_text(&mut app, "Hello");
+    press(&mut app, KeyCode::Down);
+    assert_eq!(compose(&app).field, compose::ComposeField::Kind);
+    press(&mut app, KeyCode::Right);
+    assert!(compose(&app).link);
+    press(&mut app, KeyCode::Left);
+    assert!(!compose(&app).link);
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "Body");
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    let request = compose(&app).sending.expect("sending");
+    app.handle_event(AppEvent::PostSubmitted {
+        request,
+        subreddit: "rust".into(),
+        result: Ok(crate::providers::SubmittedPost {
+            id: "n1".into(),
+            url: "https://www.reddit.com/r/rust/comments/n1/".into(),
+        }),
+    });
+    assert!(app.modal.is_none());
+    assert!(
+        app.notifications
+            .iter()
+            .any(|n| n.text.contains("Posted to r/rust"))
+    );
+}
+
+#[test]
+fn writing_without_a_signed_in_account_explains_how_to_sign_in() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.provider = Arc::new(ReadOnlyProvider);
+    press(&mut app, KeyCode::Char('c'));
+    assert!(app.modal.is_none());
+    assert!(app.notifications.iter().any(|n| n.text.contains("Press L")));
+}
+
+#[test]
+fn space_menu_offers_reply_on_a_comment() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    push_post_view(&mut app, vec![Comment::new("a", "alice", "Root")]);
+    app.prepare();
+    press(&mut app, KeyCode::Char(' '));
+    let menu = app.context_menu.as_ref().expect("menu");
+    assert_eq!(menu.items[0].label, "Reply");
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.modal, Some(Modal::Compose(_))));
 }

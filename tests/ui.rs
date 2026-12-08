@@ -1784,3 +1784,20 @@ async fn redlib_account_is_added_from_typed_url() {
     );
     assert!(store.active().unwrap().display().contains("Redlib"));
 }
+
+#[tokio::test]
+async fn compose_box_renders_fields_and_buttons_and_survives_small_terminals() {
+    let (mut app, _provider, _posts) = app_with_posts(80, 24).await;
+    app.open_new_post();
+    let text = screen(&draw(&mut app, 80, 24));
+    for needle in ["New post", "Subreddit", "Title", "Type", "Post", "Cancel"] {
+        assert!(text.contains(needle), "missing {needle:?}:\n{text}");
+    }
+    app.open_post();
+    app.modal = None;
+    app.open_compose();
+    let text = screen(&draw(&mut app, 80, 24));
+    assert!(text.contains("Reply to"), "{text}");
+    assert!(text.contains("Send"), "{text}");
+    let _ = draw(&mut app, 40, 14);
+}

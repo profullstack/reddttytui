@@ -296,11 +296,7 @@ impl ContentProvider for DemoProvider {
 
     /// Demo writes are never sent anywhere; they echo back so the compose
     /// flow can be tried without an account.
-    async fn submit_comment(
-        &self,
-        parent: &str,
-        text: &str,
-    ) -> Result<Comment, ProviderError> {
+    async fn submit_comment(&self, parent: &str, text: &str) -> Result<Comment, ProviderError> {
         if text.trim().is_empty() {
             return Err(ProviderError::InvalidInput("the comment is empty".into()));
         }
@@ -322,7 +318,10 @@ impl ContentProvider for DemoProvider {
         }
         let id = demo_write_id();
         Ok(crate::providers::SubmittedPost {
-            url: format!("https://www.reddit.com/r/{}/comments/{id}/", post.subreddit.trim()),
+            url: format!(
+                "https://www.reddit.com/r/{}/comments/{id}/",
+                post.subreddit.trim()
+            ),
             id,
         })
     }

@@ -50,6 +50,12 @@ pub fn render(
                 ("Ctrl+U", "Clear"),
             ],
             Some(Modal::Confirm(_)) => vec![("Enter/y", "Remove"), ("Esc/n", "Cancel")],
+            Some(Modal::Compose(_)) => vec![
+                ("↑/↓", "Field"),
+                ("Ctrl+S", "Send"),
+                ("Tab", "Next"),
+                ("Esc", "Close (keeps draft)"),
+            ],
             Some(Modal::Recovery(_)) => {
                 vec![("j/k", "Move"), ("Enter", "Select"), ("Esc", "Close")]
             }
@@ -120,6 +126,7 @@ pub fn render(
                     ("v", "Image"),
                     ("i", "Info"),
                     ("m", "Read"),
+                    ("c", "New post"),
                     ("r", "Refresh"),
                     ("o", "Open"),
                     ("J/K", "Line"),
@@ -141,6 +148,7 @@ pub fn render(
             Some(View::Post(_)) if focus == Focus::Comments => vec![
                 ("↑/↓", "Comments"),
                 ("←/→", "Fold"),
+                ("c", "Reply"),
                 ("Space", "Actions"),
                 ("Esc", "Back"),
                 ("z", "All"),
@@ -161,6 +169,7 @@ pub fn render(
                 ("↑/↓", "Scroll"),
                 ("→", "Comments"),
                 ("←", "Back"),
+                ("c", "Comment"),
                 ("v", "Image"),
                 ("o", "Browser"),
                 ("x", "Reveal"),
@@ -272,6 +281,7 @@ pub fn key_for_hint(hint: &str) -> Option<KeyEvent> {
         "PgUp" => KeyCode::PageUp,
         "PgDn" => KeyCode::PageDown,
         "Ctrl+U" => return Some(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+        "Ctrl+S" => return Some(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)),
         "[ ]" | "[" => KeyCode::Char('['),
         other => {
             let mut chars = other.chars();
@@ -453,6 +463,7 @@ fn compact_pairs(
     match modal {
         Some(Modal::Help(_)) => vec![("j/k", "Scroll"), ("Esc/?", "Close")],
         Some(Modal::Confirm(_)) => vec![("y", "Remove"), ("Esc", "Cancel")],
+        Some(Modal::Compose(_)) => vec![("Ctrl+S", "Send"), ("Esc", "Close")],
         Some(Modal::Recovery(_)) => vec![("j/k", "Move"), ("Enter", "Select"), ("Esc", "Close")],
         Some(Modal::Text(modal)) if modal.kind == TextKind::GoToSubreddit => {
             vec![("Enter", "Open"), ("Esc", "Close")]

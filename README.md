@@ -17,7 +17,9 @@ on [hqtui](https://hqtui.com).
 - Feeds, post detail, nested comments and an image viewer: truecolor half-blocks
   everywhere (including over SSH, tmux and mosh), Kitty placeholders on Kitty/Ghostty
 - Sources: Redlib, Old Reddit HTML, Reddit OAuth or offline demo data
-- Local bookmarks, read state and filters; nothing is written to Reddit
+- Reply, comment and post from the TUI (`c`, or Space for the actions menu) or the CLI
+  (`reddttytui reply`, `reddttytui submit`) with a signed-in Old Reddit session or OAuth
+  account; bookmarks, read state and filters stay local
 - Mouse first-class: hover, click, double-click, right-click menus, middle-click,
   clickable status-bar hints and top-bar chips
 - [OpenIcon](https://logicsrc.com/openicon) glyphs (Nerd Font with `NERD_FONT=1`,

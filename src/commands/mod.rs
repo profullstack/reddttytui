@@ -72,6 +72,48 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             let service = build_service(cli, settings)?;
             accounts_command(&service, action.as_ref())
         }
+        Command::Reply { id, text, json } => {
+            let service = build_service(cli, settings)?;
+            let parent = reply_parent(id);
+            let text = text_or_stdin(text.as_deref())?;
+            let comment = service.provider().submit_comment(&parent, &text).await?;
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&comment)?);
+            } else {
+                println!("Replied to {parent} as t1_{}", comment.id);
+            }
+            Ok(())
+        }
+        Command::Submit {
+            sub,
+            title,
+            url,
+            text,
+            json,
+        } => {
+            let service = build_service(cli, settings)?;
+            let body = match (url, text) {
+                (Some(_), _) => String::new(),
+                (None, Some(text)) => text_or_stdin(Some(text))?,
+                (None, None) => String::new(),
+            };
+            let post = crate::providers::NewPost {
+                subreddit: sub.clone(),
+                title: title.clone(),
+                url: url.clone(),
+                body,
+            };
+            let created = service.provider().submit_post(&post).await?;
+            if *json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "id": created.id, "url": created.url })
+                );
+            } else {
+                println!("{}", created.url);
+            }
+            Ok(())
+        }
         Command::Subs { json } => {
             let service = build_service(cli, settings)?;
             let subs = service.subscriptions().await?;
@@ -642,5 +684,40 @@ mod tests {
         assert!(out.contains("  u/bob"));
         assert!(out.contains("    there"));
         assert!(out.contains("  [+3 more replies]"));
+    }
+}
+
+/// `abc` and `t3_abc` are posts, `t1_xyz` a comment.
+fn reply_parent(id: &str) -> String {
+    let id = id.trim();
+    if id.starts_with("t1_") || id.starts_with("t3_") {
+        id.to_string()
+    } else {
+        format!("t3_{id}")
+    }
+}
+
+/// The given text, or stdin when it is absent or `-`.
+fn text_or_stdin(text: Option<&str>) -> anyhow::Result<String> {
+    match text {
+        Some(text) if text != "-" => Ok(text.to_string()),
+        _ => {
+            use std::io::Read;
+            let mut buffer = String::new();
+            std::io::stdin().read_to_string(&mut buffer)?;
+            Ok(buffer)
+        }
+    }
+}
+
+#[cfg(test)]
+mod write_tests {
+    use super::reply_parent;
+
+    #[test]
+    fn bare_ids_are_posts_and_prefixed_ids_pass_through() {
+        assert_eq!(reply_parent("abc"), "t3_abc");
+        assert_eq!(reply_parent("t3_abc"), "t3_abc");
+        assert_eq!(reply_parent("t1_xyz"), "t1_xyz");
     }
 }

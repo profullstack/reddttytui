@@ -705,3 +705,97 @@ async fn token_response_without_access_token_is_a_parse_error() {
         .unwrap_err();
     assert!(matches!(error, ProviderError::Parse(_)), "{error:?}");
 }
+
+#[tokio::test]
+async fn comment_posts_the_documented_form_and_returns_the_new_comment() {
+    let server = spawn_server(|method, path, _| {
+        if method == "POST" && path.starts_with("/token") {
+            return token_reply();
+        }
+        if method == "POST" && path.starts_with("/api/comment") {
+            return Reply::json(
+                r#"{"json":{"errors":[],"data":{"things":[{"kind":"t1","data":{"id":"new1","name":"t1_new1","author":"me","body":"hello there","score":1,"created_utc":1,"parent_id":"t3_abc"}}]}}}"#,
+            );
+        }
+        Reply::status(404)
+    });
+    let provider = RedditProvider::new(token_config(&server, Some("refresh-value"))).unwrap();
+    assert!(provider.can_write());
+    let comment = provider
+        .submit_comment("t3_abc", "hello there")
+        .await
+        .unwrap();
+    assert_eq!(comment.id, "new1");
+    assert_eq!(comment.body, "hello there");
+    let requests = server.full_requests.lock().unwrap();
+    let post = requests
+        .iter()
+        .find(|r| r.path.starts_with("/api/comment"))
+        .expect("comment request");
+    assert_eq!(post.method, "POST");
+    assert!(post.header("authorization").unwrap().starts_with("Bearer "));
+    assert!(post.body.contains("thing_id=t3_abc"), "{}", post.body);
+    assert!(post.body.contains("api_type=json"));
+    assert!(post.body.contains("text=hello+there"), "{}", post.body);
+}
+
+#[tokio::test]
+async fn submit_creates_a_self_post_and_surfaces_reddit_errors() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let server = spawn_server(move |method, path, _| {
+        if method == "POST" && path.starts_with("/token") {
+            return token_reply();
+        }
+        if method == "POST" && path.starts_with("/api/submit") {
+            return if seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                Reply::json(
+                    r#"{"json":{"errors":[],"data":{"url":"https://www.reddit.com/r/test/comments/p1/hi/","id":"p1","name":"t3_p1"}}}"#,
+                )
+            } else {
+                Reply::json(
+                    r#"{"json":{"errors":[["SUBREDDIT_NOTALLOWED","you aren't allowed to post there.","sr"]]}}"#,
+                )
+            };
+        }
+        Reply::status(404)
+    });
+    let provider = RedditProvider::new(token_config(&server, Some("refresh-value"))).unwrap();
+    let post = reddttytui::providers::NewPost {
+        subreddit: "r/test".into(),
+        title: "Hi".into(),
+        url: None,
+        body: "Body text".into(),
+    };
+    let created = provider.submit_post(&post).await.unwrap();
+    assert_eq!(created.id, "p1");
+    assert!(created.url.contains("/r/test/comments/p1/"));
+    {
+        let requests = server.full_requests.lock().unwrap();
+        let submit = requests
+            .iter()
+            .find(|r| r.path.starts_with("/api/submit"))
+            .expect("submit request");
+        assert!(submit.body.contains("sr=test"), "{}", submit.body);
+        assert!(submit.body.contains("kind=self"));
+        assert!(submit.body.contains("title=Hi"));
+    }
+    let error = provider.submit_post(&post).await.unwrap_err();
+    assert!(
+        error.to_string().contains("allowed to post there"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn writes_without_a_refresh_token_ask_for_sign_in_and_send_nothing() {
+    let server = spawn_server(|_, _, _| Reply::status(500));
+    let provider = RedditProvider::new(token_config(&server, None)).unwrap();
+    assert!(!provider.can_write());
+    let error = provider.submit_comment("t3_abc", "hi").await.unwrap_err();
+    assert!(
+        matches!(error, ProviderError::LoginRequired(_)),
+        "{error:?}"
+    );
+    assert!(server.full_requests.lock().unwrap().is_empty());
+}

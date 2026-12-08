@@ -483,52 +483,15 @@ impl ContentProvider for RedditProvider {
                 ],
             )
             .await?;
-        data.get("things")
-            .and_then(Value::as_array)
-            .and_then(|things| things.first())
-            .and_then(map_comment)
-            .ok_or_else(|| ProviderError::Parse("Reddit did not return the new comment".into()))
+        comment_from_write(&data, parent, text)
     }
 
     async fn submit_post(&self, post: &NewPost) -> Result<SubmittedPost, ProviderError> {
-        let subreddit = post
-            .subreddit
-            .trim()
-            .trim_start_matches("/r/")
-            .trim_start_matches("r/")
-            .trim_end_matches('/');
-        if subreddit.is_empty() || post.title.trim().is_empty() {
-            return Err(ProviderError::InvalidInput(
-                "a post needs a subreddit and a title".into(),
-            ));
-        }
-        let mut form: Vec<(&str, String)> = vec![
-            ("api_type", "json".into()),
-            ("sr", subreddit.to_string()),
-            ("title", post.title.trim().to_string()),
-            ("resubmit", "true".into()),
-        ];
-        match &post.url {
-            Some(url) => {
-                form.push(("kind", "link".into()));
-                form.push(("url", url.trim().to_string()));
-            }
-            None => {
-                form.push(("kind", "self".into()));
-                form.push(("text", post.body.clone()));
-            }
-        }
+        let (subreddit, mut form) = submit_form(post)?;
+        form.push(("sr", subreddit));
+        form.push(("api_type", "json".into()));
         let data = self.post_form("/api/submit", &form).await?;
-        let id = json_str(&data, "id")
-            .or_else(|| json_str(&data, "name").map(|n| n.trim_start_matches("t3_").to_string()))
-            .unwrap_or_default();
-        let url = json_str(&data, "url").unwrap_or_default();
-        if id.is_empty() && url.is_empty() {
-            return Err(ProviderError::Parse(
-                "Reddit accepted the post but did not return its link".into(),
-            ));
-        }
-        Ok(SubmittedPost { id, url })
+        submitted_post(&data)
     }
 
     async fn get_feed(&self, request: FeedRequest) -> Result<FeedPage, ProviderError> {
@@ -1102,9 +1065,89 @@ fn retry_after(headers: &HeaderMap) -> Option<u64> {
         })
 }
 
+/// Form fields for a write endpoint.
+pub(crate) type SubmitForm = Vec<(&'static str, String)>;
+
+/// The `/api/submit` fields for `post` (without `sr` / `api_type`), plus the
+/// cleaned subreddit name.
+pub(crate) fn submit_form(post: &NewPost) -> Result<(String, SubmitForm), ProviderError> {
+    let subreddit = post
+        .subreddit
+        .trim()
+        .trim_start_matches("/r/")
+        .trim_start_matches("r/")
+        .trim_end_matches('/')
+        .to_string();
+    if subreddit.is_empty() || post.title.trim().is_empty() {
+        return Err(ProviderError::InvalidInput(
+            "a post needs a subreddit and a title".into(),
+        ));
+    }
+    let mut form: SubmitForm = vec![
+        ("title", post.title.trim().to_string()),
+        ("resubmit", "true".into()),
+    ];
+    match &post.url {
+        Some(url) => {
+            form.push(("kind", "link".into()));
+            form.push(("url", url.trim().to_string()));
+        }
+        None => {
+            form.push(("kind", "self".into()));
+            form.push(("text", post.body.clone()));
+        }
+    }
+    Ok((subreddit, form))
+}
+
+/// The id and link of a post `/api/submit` just created.
+pub(crate) fn submitted_post(data: &Value) -> Result<SubmittedPost, ProviderError> {
+    let id = json_str(data, "id")
+        .or_else(|| json_str(data, "name"))
+        .map(|id| id.trim_start_matches("t3_").to_string())
+        .unwrap_or_default();
+    let url = json_str(data, "url").unwrap_or_default();
+    if id.is_empty() && url.is_empty() {
+        return Err(ProviderError::Parse(
+            "Reddit accepted the post but did not return its link".into(),
+        ));
+    }
+    Ok(SubmittedPost { id, url })
+}
+
+/// The comment `/api/comment` just created. The OAuth API returns a full
+/// comment; the cookie (legacy) API returns `{id: "t1_…", contentText}`.
+pub(crate) fn comment_from_write(
+    data: &Value,
+    parent: &str,
+    text: &str,
+) -> Result<Comment, ProviderError> {
+    let thing = data
+        .get("things")
+        .and_then(Value::as_array)
+        .and_then(|things| things.first())
+        .ok_or_else(|| ProviderError::Parse("Reddit did not return the new comment".into()))?;
+    let inner = thing.get("data").unwrap_or(thing);
+    if inner.get("body").is_some()
+        && let Some(comment) = map_comment(thing)
+    {
+        return Ok(comment);
+    }
+    let id = json_str(inner, "id")
+        .or_else(|| json_str(inner, "name"))
+        .map(|id| id.trim_start_matches("t1_").to_string())
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| ProviderError::Parse("Reddit did not return the new comment".into()))?;
+    let body = json_str(inner, "contentText").unwrap_or_else(|| text.to_string());
+    let mut comment = Comment::new(id, json_str(inner, "author").unwrap_or_default(), body);
+    comment.parent_id = Some(parent.to_string());
+    comment.score = 1;
+    Ok(comment)
+}
+
 /// `{"json": {"errors": [[CODE, message, field]], "data": {...}}}` from a
 /// write endpoint: the first error becomes the message, else `data`.
-fn write_result(json: &Value) -> Result<Value, ProviderError> {
+pub(crate) fn write_result(json: &Value) -> Result<Value, ProviderError> {
     let inner = json.get("json").unwrap_or(json);
     if let Some(error) = inner
         .get("errors")
@@ -1116,7 +1159,10 @@ fn write_result(json: &Value) -> Result<Value, ProviderError> {
             .map(|parts| parts.iter().filter_map(Value::as_str).collect())
             .unwrap_or_default();
         let code = parts.first().copied().unwrap_or("ERROR");
-        let message = parts.get(1).copied().unwrap_or("Reddit refused the request");
+        let message = parts
+            .get(1)
+            .copied()
+            .unwrap_or("Reddit refused the request");
         return Err(match code {
             "RATELIMIT" => ProviderError::Other(format!("Reddit: {message}")),
             _ => ProviderError::InvalidInput(format!("{message} ({code})")),

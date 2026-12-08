@@ -13,7 +13,7 @@ use crate::models::{
     Comment, CommentSort, FeedPage, FeedRequest, FeedSort, FeedSpec, MediaItem, Post, PostContent,
     Subreddit,
 };
-use crate::providers::traits::{ContentProvider, ProviderCapabilities};
+use crate::providers::traits::{ContentProvider, NewPost, ProviderCapabilities, SubmittedPost};
 
 use super::client::{HtmlClient, HtmlClientConfig};
 use super::parser::{
@@ -158,6 +158,35 @@ impl OldRedditProvider {
 }
 
 impl OldRedditProvider {
+    /// The session's anti-CSRF token, required by every legacy write.
+    async fn modhash(&self) -> Result<String, ProviderError> {
+        let me = self.client.session_json("/api/me.json", None, None).await?;
+        me.pointer("/data/modhash")
+            .and_then(serde_json::Value::as_str)
+            .filter(|m| !m.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| {
+                ProviderError::LoginRequired(
+                    "Reddit did not recognise the session cookie. Log in again with `reddttytui login session`.".into(),
+                )
+            })
+    }
+
+    async fn write(
+        &self,
+        path: &str,
+        mut form: Vec<(&str, String)>,
+    ) -> Result<serde_json::Value, ProviderError> {
+        let modhash = self.modhash().await?;
+        form.push(("uh", modhash.clone()));
+        form.push(("api_type", "json".into()));
+        let json = self
+            .client
+            .session_json(path, Some(&form), Some(&modhash))
+            .await?;
+        crate::providers::reddit::write_result(&json)
+    }
+
     async fn subscriptions_from_menu(&self) -> Result<Vec<String>, ProviderError> {
         let url = self
             .client
@@ -310,6 +339,30 @@ impl ContentProvider for OldRedditProvider {
             oauth: false,
             demo: false,
         }
+    }
+
+    fn can_write(&self) -> bool {
+        self.client.has_session() && self.client.ensure_allowed().is_ok()
+    }
+
+    async fn submit_comment(&self, parent: &str, text: &str) -> Result<Comment, ProviderError> {
+        if text.trim().is_empty() {
+            return Err(ProviderError::InvalidInput("the comment is empty".into()));
+        }
+        let data = self
+            .write(
+                "/api/comment",
+                vec![("thing_id", parent.to_string()), ("text", text.to_string())],
+            )
+            .await?;
+        crate::providers::reddit::comment_from_write(&data, parent, text)
+    }
+
+    async fn submit_post(&self, post: &NewPost) -> Result<SubmittedPost, ProviderError> {
+        let (subreddit, mut form) = crate::providers::reddit::submit_form(post)?;
+        form.push(("sr", subreddit));
+        let data = self.write("/api/submit", form).await?;
+        crate::providers::reddit::submitted_post(&data)
     }
 
     fn supported_sorts(&self, spec: &FeedSpec) -> Vec<FeedSort> {

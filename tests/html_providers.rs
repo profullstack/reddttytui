@@ -139,7 +139,8 @@ where
                 path: path.clone(),
                 headers,
             });
-            let reply = if method == "GET" {
+            // Reads must only GET; the write endpoints (/api/…) may POST.
+            let reply = if method == "GET" || (method == "POST" && path.starts_with("/api/")) {
                 handler(&path, index)
             } else {
                 Reply::status(405)
@@ -612,6 +613,50 @@ async fn old_reddit_session_cookie_is_sent_on_every_request() {
     for request in requests.iter() {
         assert_eq!(request.header("cookie"), Some("reddit_session=s3ss10n"));
     }
+}
+
+#[tokio::test]
+async fn old_reddit_session_replies_with_the_modhash_and_reads_the_legacy_reply() {
+    let server = spawn_server(|path, _index| {
+        if path.starts_with("/api/me.json") {
+            return Reply::json(r#"{"kind":"t2","data":{"name":"me","modhash":"mh123"}}"#);
+        }
+        if path.starts_with("/api/comment") {
+            return Reply::json(
+                r#"{"json":{"errors":[],"data":{"things":[{"kind":"t1","data":{"id":"t1_new9","parent":"t3_abc","contentText":"hi there","link":"t3_abc"}}]}}}"#,
+            );
+        }
+        Reply::status(404)
+    });
+    let mut config = HtmlClientConfig::new(&server.base, "reddttytui/0.1.0 (tests)");
+    config.allow_network = true;
+    config.cookie = Some("reddit_session=s3ss10n".into());
+    let provider = OldRedditProvider::new(config).unwrap();
+    assert!(provider.can_write());
+    let comment = provider.submit_comment("t3_abc", "hi there").await.unwrap();
+    assert_eq!(comment.id, "new9");
+    assert_eq!(comment.body, "hi there");
+    let requests = server.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[0].path.starts_with("/api/me.json"));
+    assert!(requests[1].path.starts_with("/api/comment"));
+    assert_eq!(requests[1].header("x-modhash"), Some("mh123"));
+    for request in requests.iter() {
+        assert_eq!(request.header("cookie"), Some("reddit_session=s3ss10n"));
+    }
+}
+
+#[tokio::test]
+async fn old_reddit_without_session_cannot_write_and_sends_nothing() {
+    let server = spawn_server(|_path, _index| Reply::status(500));
+    let provider = old_provider(&server, true);
+    assert!(!provider.can_write());
+    let error = provider.submit_comment("t3_abc", "hi").await.unwrap_err();
+    assert!(
+        matches!(error, ProviderError::LoginRequired(_)),
+        "{error:?}"
+    );
+    assert!(server.requests.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

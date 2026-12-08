@@ -78,6 +78,7 @@ impl ContextMenu {
     ) -> Self {
         let mut items = vec![
             ContextItem::new("book-open", "Open post", "Enter", KeyCode::Enter),
+            ContextItem::new("rocket", "New post", "c", KeyCode::Char('c')),
             ContextItem::new("external-link", "Open in browser", "o", KeyCode::Char('o')),
             ContextItem::new(
                 "bookmark",
@@ -120,6 +121,7 @@ impl ContextMenu {
             y,
             format!("u/{author}"),
             vec![
+                ContextItem::new("chat", "Reply", "c", KeyCode::Char('c')),
                 ContextItem::new("list", "Collapse / expand", "Enter", KeyCode::Enter),
                 ContextItem::new("arrow-up", "Parent comment", "p", KeyCode::Char('p')),
                 ContextItem::new("chevrons-left", "Thread root", "[", KeyCode::Char('[')),
@@ -136,6 +138,7 @@ impl ContextMenu {
             y,
             "ReddTTYtui",
             vec![
+                ContextItem::new("rocket", "New post", "P", KeyCode::Char('P')),
                 ContextItem::new("refresh", "Refresh", "r", KeyCode::Char('r')),
                 ContextItem::new("sort", "Sort", "s", KeyCode::Char('s')),
                 ContextItem::new("search", "Search", "/", KeyCode::Char('/')),
