@@ -741,6 +741,10 @@ impl App {
                 self.switch_to_reddit();
                 return;
             }
+            if name == sidebar::ACCOUNTS {
+                self.open_accounts_panel();
+                return;
+            }
             if name == sidebar::JOIN_GROUPS {
                 self.open_join_groups();
                 return;

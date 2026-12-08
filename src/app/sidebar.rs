@@ -28,6 +28,7 @@ pub struct SidebarState {
 pub const SWITCH_TO_GROUPS: &str = "::pit.world-groups";
 pub const SWITCH_TO_REDDIT: &str = "::reddit";
 pub const JOIN_GROUPS: &str = "::join-groups";
+pub const ACCOUNTS: &str = "::accounts";
 
 pub const SUGGESTED: [&str; 10] = [
     "rust",
@@ -79,6 +80,11 @@ pub fn sections(
             favorite: false,
         });
     }
+    nav.push(SidebarEntry {
+        label: "Accounts".into(),
+        spec: FeedSpec::Subreddit(ACCOUNTS.into()),
+        favorite: false,
+    });
     let _ = caps.saved; // Saved is not implemented by either provider yet.
     out.push(SidebarSection {
         title: "NAVIGATION",
