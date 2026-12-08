@@ -1265,10 +1265,64 @@ fn arrows_move_between_post_body_and_comments() {
     push_post_view(&mut app, vec![root]);
     app.prepare();
     assert_eq!(app.focus, Focus::Comments);
-    app.handle_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    let left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
+    let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+    // ← on an open thread collapses it first.
+    app.handle_key(left);
+    assert!(app.current_post().unwrap().rows[0].collapsed);
+    // → expands it again.
+    app.handle_key(right);
+    assert!(!app.current_post().unwrap().rows[0].collapsed);
+    // → on an open comment with replies steps into the first reply.
+    app.handle_key(right);
+    assert_eq!(app.current_post().unwrap().selected, 1);
+    // ← on a leaf reply climbs to its parent.
+    app.handle_key(left);
+    assert_eq!(app.current_post().unwrap().selected, 0);
+    // Collapse, then ← on a top-level comment moves focus to the body.
+    app.handle_key(left);
+    app.handle_key(left);
     assert_eq!(app.focus, Focus::PostBody);
-    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    app.handle_key(right);
     assert_eq!(app.focus, Focus::Comments);
+}
+
+#[test]
+fn right_arrow_opens_the_selected_post_and_left_goes_back() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.focus = Focus::Feed;
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert!(matches!(app.current(), Some(View::Post(_))));
+    app.focus = Focus::PostBody;
+    app.handle_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    assert!(matches!(app.current(), Some(View::Feed(_))));
+}
+
+#[test]
+fn backspace_goes_back_from_a_post() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.open_post();
+    assert!(matches!(app.current(), Some(View::Post(_))));
+    app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    assert!(matches!(app.current(), Some(View::Feed(_))));
+}
+
+#[test]
+fn space_opens_an_arrow_driven_action_menu() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.focus = Focus::Feed;
+    app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+    assert!(app.context_menu.is_some());
+    // First item is "Open post"; → picks it.
+    app.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    assert!(app.context_menu.is_none());
+    assert!(matches!(app.current(), Some(View::Post(_))));
+    // ← closes the menu without acting.
+    app.handle_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+    assert!(app.context_menu.is_some());
+    app.handle_key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    assert!(app.context_menu.is_none());
+    assert!(matches!(app.current(), Some(View::Post(_))));
 }
 
 #[test]

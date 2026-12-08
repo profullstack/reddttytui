@@ -3572,13 +3572,19 @@ impl App {
             KeyCode::Char('k') | KeyCode::Up if self.focus == Focus::Sidebar => {
                 self.move_sidebar(-1)
             }
-            KeyCode::Enter if self.focus == Focus::Sidebar => self.open_sidebar_selected(),
-            KeyCode::Esc if self.focus == Focus::Sidebar => self.focus = Focus::Feed,
+            KeyCode::Enter | KeyCode::Right if self.focus == Focus::Sidebar => {
+                self.open_sidebar_selected()
+            }
+            KeyCode::Esc | KeyCode::Backspace if self.focus == Focus::Sidebar => {
+                self.focus = Focus::Feed
+            }
+            KeyCode::Char(' ') | KeyCode::F(10) => self.open_context_menu_for_selection(),
             KeyCode::Char('h') => self.toggle_sidebar(),
             KeyCode::Tab => self.cycle_focus(true),
             KeyCode::BackTab => self.cycle_focus(false),
             KeyCode::Left => self.focus_left(),
-            KeyCode::Right => self.focus_right(),
+            KeyCode::Right => self.open_post(),
+            KeyCode::Backspace => self.back(),
             KeyCode::Char('f') => self.toggle_favorite(),
             KeyCode::Char('b') => self.toggle_bookmark_current(),
             KeyCode::Char('B') => self.open_bookmarks(),
@@ -3671,10 +3677,13 @@ impl App {
         match key.code {
             KeyCode::Char('?') => self.open_help(),
             KeyCode::Char(':') => self.open_command_palette(),
-            KeyCode::Esc => self.back(),
+            KeyCode::Esc | KeyCode::Backspace => self.back(),
             KeyCode::Tab | KeyCode::BackTab => self.cycle_focus(true),
-            KeyCode::Left => self.focus_left(),
+            KeyCode::Left if self.focus == Focus::Comments => self.comment_left(),
+            KeyCode::Right if self.focus == Focus::Comments => self.comment_right(),
+            KeyCode::Left => self.back(),
             KeyCode::Right => self.focus_right(),
+            KeyCode::Char(' ') | KeyCode::F(10) => self.open_context_menu_for_selection(),
             KeyCode::Char('s') => self.open_sort_modal(),
             KeyCode::Char('v') | KeyCode::Enter if self.focus == Focus::PostBody => {
                 self.open_gallery()
@@ -3775,6 +3784,47 @@ impl App {
             }
         } else if let Some(p) = self.current_post_mut() {
             p.body_page(down);
+        }
+    }
+
+    /// `←` in the comment tree: collapse an open thread, else climb to the
+    /// parent, else (a top-level comment) move focus up to the post body.
+    fn comment_left(&mut self) {
+        let Some(row) = self
+            .current_post()
+            .and_then(|p| p.rows.get(p.selected))
+            .cloned()
+        else {
+            self.focus_left();
+            return;
+        };
+        if row.has_children && !row.collapsed && !row.is_more {
+            self.toggle_comment();
+            return;
+        }
+        let viewport = self.comment_viewport();
+        let moved = self
+            .current_post_mut()
+            .is_some_and(|post| post.jump_to_parent(viewport));
+        if !moved {
+            self.focus_left();
+        }
+    }
+
+    /// `→` in the comment tree: expand a collapsed thread or load a
+    /// "more replies" row; on an open comment, step to its first reply.
+    fn comment_right(&mut self) {
+        let Some(row) = self
+            .current_post()
+            .and_then(|p| p.rows.get(p.selected))
+            .cloned()
+        else {
+            return;
+        };
+        if row.collapsed || row.is_more {
+            self.toggle_comment();
+        } else if row.has_children {
+            self.post_move(1);
         }
     }
 
@@ -4127,7 +4177,7 @@ impl App {
             }
         }
         match key.code {
-            KeyCode::Esc => self.back(),
+            KeyCode::Esc | KeyCode::Backspace | KeyCode::Up => self.back(),
             KeyCode::Char('?') => self.open_help(),
             KeyCode::Char(':') => self.open_command_palette(),
             KeyCode::Left | KeyCode::Char('h') => self.gallery_step(false),
@@ -4611,8 +4661,12 @@ impl App {
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => menu.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => menu.move_by(1),
-            KeyCode::Esc | KeyCode::Char('q') => self.context_menu = None,
-            KeyCode::Enter | KeyCode::Char(' ') => {
+            KeyCode::Home => menu.selected = 0,
+            KeyCode::End => menu.selected = menu.items.len().saturating_sub(1),
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Left | KeyCode::Backspace => {
+                self.context_menu = None
+            }
+            KeyCode::Enter | KeyCode::Char(' ') | KeyCode::Right => {
                 let chosen = menu.chosen();
                 self.context_menu = None;
                 if let Some(key) = chosen {
@@ -4682,8 +4736,30 @@ impl App {
     }
 
     /// Right-click: select what is under the pointer, then offer its actions.
+    /// Open the action menu for the selected row from the keyboard (Space /
+    /// F10), so every action is reachable with arrows + Enter.
+    fn open_context_menu_for_selection(&mut self) {
+        let target = match (self.nav.last(), self.focus) {
+            (Some(View::Feed(feed)), Focus::Feed) => Some(HitTarget::FeedPost(feed.selected)),
+            (Some(View::Post(post)), Focus::Comments) => Some(HitTarget::CommentRow(post.selected)),
+            _ => None,
+        };
+        let anchor = target.as_ref().and_then(|target| {
+            self.hit_map
+                .iter()
+                .find(|area| &area.target == target)
+                .map(|area| (area.rect.x.saturating_add(2), area.rect.y))
+        });
+        let (x, y) = anchor.unwrap_or((self.size.width / 3, self.size.height / 4));
+        self.open_context_menu_for(target, x, y);
+    }
+
     fn open_context_menu(&mut self, x: u16, y: u16) {
         let target = self.hit_map.hit_at(x, y).cloned();
+        self.open_context_menu_for(target, x, y);
+    }
+
+    fn open_context_menu_for(&mut self, target: Option<HitTarget>, x: u16, y: u16) {
         self.dirty = true;
         let menu = match target {
             Some(HitTarget::FeedPost(index)) => {

@@ -98,9 +98,9 @@ pub fn render(
     } else {
         match view {
             Some(View::Feed(_)) if focus == Focus::Sidebar => vec![
-                ("j/k", "Navigate"),
-                ("Enter", "Open"),
-                ("→/Tab", "Feed"),
+                ("↑/↓", "Navigate"),
+                ("→", "Open"),
+                ("Esc", "Feed"),
                 ("f", "Favorite"),
                 ("h", "Hide"),
                 ("?", "Help"),
@@ -108,8 +108,10 @@ pub fn render(
             ],
             Some(View::Feed(feed)) => {
                 let mut pairs = vec![
-                    ("j/k", "Select"),
-                    ("Enter", "Open"),
+                    ("↑/↓", "Select"),
+                    ("→", "Open"),
+                    ("←", "Sidebar"),
+                    ("Space", "Actions"),
                     ("b", "Save"),
                     ("B", "Saved"),
                     ("s", "Sort"),
@@ -128,7 +130,6 @@ pub fn render(
                     ("R", "Retry"),
                     ("M/A/D", "Mute"),
                     ("u", "Undo"),
-                    ("←", "Sidebar"),
                 ];
                 if feed.has_more || feed.loading_more {
                     pairs.push(("↓", "More"));
@@ -138,10 +139,10 @@ pub fn render(
                 pairs
             }
             Some(View::Post(_)) if focus == Focus::Comments => vec![
-                ("j/k", "Comments"),
-                ("Enter", "Toggle"),
-                ("c", "Toggle"),
-                ("←", "Post"),
+                ("↑/↓", "Comments"),
+                ("←/→", "Fold"),
+                ("Space", "Actions"),
+                ("Esc", "Back"),
                 ("z", "All"),
                 ("n", "Unread"),
                 ("[ ]", "Root"),
@@ -153,13 +154,13 @@ pub fn render(
                 ("y", "Copy"),
                 ("Y", "Open"),
                 ("G", "Sub"),
-                ("Esc", "Back"),
                 ("?", "Help"),
                 ("q", "Quit"),
             ],
             Some(View::Post(_)) => vec![
-                ("j/k", "Scroll"),
-                ("→/Tab", "Comments"),
+                ("↑/↓", "Scroll"),
+                ("→", "Comments"),
+                ("←", "Back"),
                 ("v", "Image"),
                 ("o", "Browser"),
                 ("x", "Reveal"),
@@ -265,6 +266,9 @@ pub fn key_for_hint(hint: &str) -> Option<KeyEvent> {
         "Tab" => KeyCode::Tab,
         "→" => KeyCode::Right,
         "←" => KeyCode::Left,
+        "↑" => KeyCode::Up,
+        "↓" => KeyCode::Down,
+        "Space" => KeyCode::Char(' '),
         "PgUp" => KeyCode::PageUp,
         "PgDn" => KeyCode::PageDown,
         "Ctrl+U" => return Some(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
