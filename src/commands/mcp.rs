@@ -56,6 +56,22 @@ fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
         },
         {
+            "name": "discover_groups",
+            "description": "pit.world groups (Usenet-style newsgroups at social.<name>.pit.world) to join: 10 suggestions for an empty query, else groups and hierarchies matching it. Read one with get_feed(subreddit=<name>).",
+            "inputSchema": {"type": "object", "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50}
+            }}
+        },
+        {
+            "name": "join_group",
+            "description": "Join (subscribe to) a pit.world group on the server, or leave it with leave=true. Needs a signed-in groups account.",
+            "inputSchema": {"type": "object", "properties": {
+                "name": {"type": "string"},
+                "leave": {"type": "boolean"}
+            }, "required": ["name"]}
+        },
+        {
             "name": "search",
             "description": "Search posts across Reddit or within one subreddit (when the source supports search).",
             "inputSchema": {"type": "object", "properties": {
@@ -130,6 +146,19 @@ async fn call(service: &Service, name: &str, args: &Value) -> Result<Value, Stri
                 trim_depth(&mut comments, depth);
             }
             Ok(json!({"post_id": id, "comments": comments}))
+        }
+        "discover_groups" => {
+            let groups = service
+                .discover_groups(&s(args, "query").unwrap_or_default(), n(args, "limit"))
+                .await
+                .map_err(err)?;
+            Ok(json!({ "groups": groups }))
+        }
+        "join_group" => {
+            let name = s(args, "name").ok_or("name is required")?;
+            let on = !args.get("leave").and_then(Value::as_bool).unwrap_or(false);
+            service.join_group(&name, on).await.map_err(err)?;
+            Ok(json!({ "group": name, "joined": on }))
         }
         "get_subreddit" => {
             let name = s(args, "name").ok_or("name is required")?;

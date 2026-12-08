@@ -215,6 +215,19 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// pit.world groups to join: 10 suggestions, or matches for a query.
+    Groups {
+        #[arg(num_args = 0..)]
+        query: Vec<String>,
+        #[arg(short = 'n', long, default_value_t = 10)]
+        limit: u32,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Join a pit.world group (subscribe on the server).
+    Join { group: String },
+    /// Leave a pit.world group.
+    Leave { group: String },
     /// Search posts (all of Reddit or one subreddit).
     Search {
         #[arg(required = true, num_args = 1..)]

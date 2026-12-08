@@ -550,6 +550,7 @@
     if (parts[0] === "search") return { name: "search", q };
     if (parts[0] === "post" && parts[1]) return { name: "post", id: decodeURIComponent(parts[1]), q };
     if (parts[0] === "saved") return { name: "saved", q };
+    if (parts[0] === "groups") return { name: "groups", q };
     if (parts[0] === "accounts") return { name: "accounts", q };
     if (parts[0] === "pair" && !parts[1]) return { name: "pair", q };
     if (parts[0] === "settings") return { name: "settings", q };

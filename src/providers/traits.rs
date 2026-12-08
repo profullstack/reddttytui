@@ -126,6 +126,20 @@ pub trait ContentProvider: Send + Sync {
         ))
     }
 
+    /// Groups to join: suggestions for an empty `query`, else matches.
+    async fn discover_groups(
+        &self,
+        _query: &str,
+        _limit: usize,
+    ) -> Result<Vec<GroupInfo>, ProviderError> {
+        Err(ProviderError::Unsupported("discovering groups".into()))
+    }
+
+    /// Subscribe to (or leave) a group on the server, as the signed-in user.
+    async fn join_group(&self, _name: &str, _on: bool) -> Result<(), ProviderError> {
+        Err(ProviderError::Unsupported("joining groups".into()))
+    }
+
     /// Communities and people are shown without `r/` / `u/` (newsgroups).
     fn plain_names(&self) -> bool {
         false
@@ -150,6 +164,22 @@ pub trait ContentProvider: Send + Sync {
             "posting (sign in with a Reddit account)".into(),
         ))
     }
+}
+
+/// A group (or a whole hierarchy of groups) that can be joined.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GroupInfo {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// `group` (subscribe on the server) or `hierarchy` (every group under a
+    /// name; joining keeps it as a favorite).
+    pub kind: String,
+    #[serde(default)]
+    pub threads: u64,
+    /// Already subscribed on the server.
+    #[serde(default)]
+    pub joined: bool,
 }
 
 /// A post to create.

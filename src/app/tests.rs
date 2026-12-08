@@ -2202,9 +2202,14 @@ fn arrows_reach_send_and_a_successful_reply_closes_the_box() {
     app.handle_event(AppEvent::CommentSubmitted {
         view,
         request,
+        parent: "t1_a".into(),
         result: Ok(Comment::new("z", "you", "Nice post")),
     });
     assert!(app.modal.is_none());
+    // The reply shows at once, under its parent, selected.
+    let post = app.current_post().unwrap();
+    assert_eq!(post.comments[0].replies[0].id, "z");
+    assert_eq!(post.rows[post.selected].id, "z");
     assert!(app.compose_draft.is_none());
     assert!(
         app.notifications
@@ -2226,6 +2231,7 @@ fn a_refused_reply_keeps_the_text_and_shows_why() {
     app.handle_event(AppEvent::CommentSubmitted {
         view,
         request,
+        parent: "t3_p".into(),
         result: Err(ProviderError::Forbidden("no submit scope".into())),
     });
     let modal = compose(&app);
@@ -2294,4 +2300,66 @@ fn space_menu_offers_reply_on_a_comment() {
     assert_eq!(menu.items[0].label, "Reply");
     press(&mut app, KeyCode::Enter);
     assert!(matches!(app.modal, Some(Modal::Compose(_))));
+}
+
+fn group_info(name: &str, kind: &str) -> crate::providers::GroupInfo {
+    crate::providers::GroupInfo {
+        name: name.into(),
+        description: String::new(),
+        kind: kind.into(),
+        threads: 0,
+        joined: false,
+    }
+}
+
+#[test]
+fn join_groups_shows_suggestions_filters_and_joins_as_a_favorite() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    app.open_join_groups();
+    let first = match &app.modal {
+        Some(Modal::JoinGroups(m)) => m.loading.expect("asked for suggestions"),
+        other => panic!("{other:?}"),
+    };
+    // Typing asks again; the older answer is dropped.
+    type_text(&mut app, "alt");
+    let latest = match &app.modal {
+        Some(Modal::JoinGroups(m)) => m.loading.unwrap(),
+        _ => unreachable!(),
+    };
+    assert_ne!(first, latest);
+    app.handle_event(AppEvent::GroupsDiscovered {
+        request: first,
+        result: Ok(vec![group_info("stale.one", "group")]),
+    });
+    match &app.modal {
+        Some(Modal::JoinGroups(m)) => assert!(m.results.is_empty()),
+        _ => unreachable!(),
+    }
+    app.handle_event(AppEvent::GroupsDiscovered {
+        request: latest,
+        result: Ok(vec![
+            group_info("alt.2600", "hierarchy"),
+            group_info("alt.binaries.movies", "hierarchy"),
+        ]),
+    });
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    assert!(app.settings.is_favorite("alt.binaries.movies"));
+    // Right opens the selected group.
+    press(&mut app, KeyCode::Right);
+    assert!(app.modal.is_none());
+    assert!(
+        matches!(app.current(), Some(View::Feed(f)) if f.spec == FeedSpec::Subreddit("alt.binaries.movies".into()))
+    );
+}
+
+#[test]
+fn sidebar_offers_pit_world_groups_on_reddit() {
+    crate::utils::text::set_plain_names(false);
+    let app = App::test_with_posts(vec![post("p")]);
+    assert!(
+        app.sidebar_entries()
+            .iter()
+            .any(|e| e.label == "pit.world groups")
+    );
 }

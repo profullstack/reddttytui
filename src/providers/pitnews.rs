@@ -25,10 +25,30 @@ use crate::models::{
     Comment, CommentSort, FeedPage, FeedRequest, FeedSort, FeedSpec, Post, PostContent,
     SearchScope, Subreddit,
 };
-use crate::providers::traits::{ContentProvider, NewPost, ProviderCapabilities, SubmittedPost};
+use crate::providers::traits::{
+    ContentProvider, GroupInfo, NewPost, ProviderCapabilities, SubmittedPost,
+};
 
 /// Where every name's site lives; `{name}` is replaced.
 pub const DEFAULT_HOST_TEMPLATE: &str = "https://social.{name}.pit.world";
+/// Suggested hierarchies: classic Usenet plus what terminal people read.
+/// A name that does not exist yet is created (with default groups) on its
+/// first visit.
+pub const DEFAULT_HIERARCHIES: [&str; 12] = [
+    "alt.2600",
+    "alt.binaries.movies",
+    "sci.astro",
+    "comp.lang",
+    "comp.unix",
+    "comp.os",
+    "code.cli",
+    "sci.crypt",
+    "alt.cyberpunk",
+    "rec.humor",
+    "talk.bizarre",
+    "news.announce",
+];
+
 /// Any name works for the network-wide endpoints (`/meta`, `/network/search`).
 pub const BOOTSTRAP_NAME: &str = "comp.os";
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -142,6 +162,36 @@ impl PitNewsProvider {
     async fn name_for_group(&self, group: &str) -> String {
         let names = self.names().await.unwrap_or_default();
         name_for_group(&names, group)
+    }
+
+    /// `Some(name)` when `spec` is a whole hierarchy rather than one group:
+    /// a known name, or something that is not a group of any known name
+    /// (it is made on first visit).
+    async fn hierarchy_of(&self, spec: &str) -> Option<String> {
+        let spec = spec.to_ascii_lowercase();
+        let names = self.names().await.unwrap_or_default();
+        if names.iter().any(|n| n.eq_ignore_ascii_case(&spec)) {
+            return Some(spec);
+        }
+        let owner = name_for_group(&names, &spec);
+        let is_group = self
+            .groups_on(&owner)
+            .await
+            .map(|groups| groups.iter().any(|g| g.eq_ignore_ascii_case(&spec)))
+            .unwrap_or(true);
+        (!is_group && valid_name(&spec)).then_some(spec)
+    }
+
+    /// Group names on one name.
+    async fn groups_on(&self, name: &str) -> Result<Vec<String>, ProviderError> {
+        let json = self.get(name, "/groups").await?;
+        Ok(json
+            .get("groups")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|g| g.get("name").and_then(Value::as_str).map(str::to_string))
+            .collect())
     }
 
     /// Threads of several groups at once, newest activity first.
@@ -282,6 +332,24 @@ impl ContentProvider for PitNewsProvider {
         let limit = request.limit.clamp(1, 100) as usize;
         match &request.spec {
             FeedSpec::Subreddit(group) => {
+                if let Some(hierarchy) = self.hierarchy_of(group).await {
+                    if request.after.is_some() {
+                        return Ok(FeedPage::default());
+                    }
+                    let groups = self.groups_on(&hierarchy).await?;
+                    let mut posts = self
+                        .threads_of(
+                            groups.into_iter().map(|g| (hierarchy.clone(), g)).collect(),
+                            25,
+                        )
+                        .await;
+                    posts.truncate(limit);
+                    return Ok(FeedPage {
+                        posts,
+                        after: None,
+                        has_more: false,
+                    });
+                }
                 let name = self.name_for_group(group).await;
                 let mut path = format!("/groups/{}/threads?limit={limit}", encode(group));
                 if let Some(before) = &request.after {
@@ -375,6 +443,13 @@ impl ContentProvider for PitNewsProvider {
     }
 
     async fn get_subreddit(&self, group: &str) -> Result<Subreddit, ProviderError> {
+        if let Some(hierarchy) = self.hierarchy_of(group).await {
+            let meta = self.get(&hierarchy, "/meta").await?;
+            let mut sub = Subreddit::new(&hierarchy);
+            sub.title = hierarchy.clone();
+            sub.description = str_of(&meta, "tagline");
+            return Ok(sub);
+        }
         let name = self.name_for_group(group).await;
         let json = self.get(&name, "/groups").await?;
         let found = json
@@ -409,12 +484,16 @@ impl ContentProvider for PitNewsProvider {
             .map(|(_, group)| group)
             .collect();
         if groups.is_empty() {
-            groups = self
-                .active_groups()
-                .await?
-                .into_iter()
-                .map(|(_, group, _)| group)
-                .collect();
+            // Nothing joined yet: the suggested hierarchies, plus every
+            // group where something is happening.
+            groups = DEFAULT_HIERARCHIES.iter().map(|s| s.to_string()).collect();
+            groups.extend(
+                self.active_groups()
+                    .await
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(_, group, _)| group),
+            );
         }
         groups.sort();
         groups.dedup();
@@ -427,6 +506,94 @@ impl ContentProvider for PitNewsProvider {
 
     fn plain_names(&self) -> bool {
         true
+    }
+
+    async fn discover_groups(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<GroupInfo>, ProviderError> {
+        let limit = limit.clamp(1, 50);
+        let joined: std::collections::HashSet<String> = self
+            .subscribed()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, g)| g.to_ascii_lowercase())
+            .collect();
+        let query = query.trim().trim_start_matches("r/").to_ascii_lowercase();
+        let names = self.names().await.unwrap_or_default();
+        let mut out: Vec<GroupInfo> = Vec::new();
+        let hierarchy = |name: &str| GroupInfo {
+            name: name.to_string(),
+            description: String::new(),
+            kind: "hierarchy".into(),
+            threads: 0,
+            joined: false,
+        };
+        if query.is_empty() {
+            // Instant: the suggested hierarchies, no network scan.
+            out.extend(DEFAULT_HIERARCHIES.iter().map(|n| hierarchy(n)));
+        } else {
+            // Whole hierarchies whose name matches, then groups anywhere.
+            let mut hierarchies: Vec<&String> = names
+                .iter()
+                .filter(|n| n.contains(query.as_str()))
+                .collect();
+            hierarchies.sort_by_key(|n| (!n.starts_with(query.as_str()), n.len()));
+            out.extend(hierarchies.into_iter().map(|n| hierarchy(n)));
+            out.extend(
+                DEFAULT_HIERARCHIES
+                    .iter()
+                    .filter(|n| n.contains(query.as_str()))
+                    .map(|n| hierarchy(n)),
+            );
+            let json = self
+                .get(
+                    BOOTSTRAP_NAME,
+                    &format!("/network/search?q={}&limit={limit}", encode(&query)),
+                )
+                .await?;
+            for g in json
+                .get("groups")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let name = str_of(g, "name");
+                if name.is_empty() {
+                    continue;
+                }
+                out.push(GroupInfo {
+                    joined: joined.contains(&name.to_ascii_lowercase()),
+                    description: str_of(g, "description"),
+                    threads: g.get("threads").and_then(Value::as_u64).unwrap_or(0),
+                    kind: "group".into(),
+                    name,
+                });
+            }
+            // A new hierarchy is made on its first visit: offer what was typed.
+            if valid_name(&query) && !out.iter().any(|g| g.name == query) {
+                let mut new = hierarchy(&query);
+                new.description = "new: opening it creates it".into();
+                out.push(new);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|g| seen.insert(g.name.to_ascii_lowercase()));
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    async fn join_group(&self, group: &str, on: bool) -> Result<(), ProviderError> {
+        let name = self.name_for_group(group).await;
+        self.post(
+            &name,
+            &format!("/groups/{}/subscribe", encode(group)),
+            json!({ "on": on }),
+        )
+        .await?;
+        Ok(())
     }
 
     async fn submit_comment(&self, parent: &str, text: &str) -> Result<Comment, ProviderError> {
@@ -463,7 +630,11 @@ impl ContentProvider for PitNewsProvider {
                 "a thread needs some text".into(),
             ));
         }
-        let name = self.name_for_group(&group).await;
+        // A whole hierarchy is open: start the thread in its catch-all group.
+        let (name, group) = match self.hierarchy_of(&group).await {
+            Some(hierarchy) => (hierarchy.clone(), format!("{hierarchy}.misc")),
+            None => (self.name_for_group(&group).await, group),
+        };
         let created = self
             .post(
                 &name,
@@ -483,6 +654,18 @@ impl ContentProvider for PitNewsProvider {
             url: str_of(&created, "url"),
         })
     }
+}
+
+/// `a.b` style: lowercase labels of letters, digits and hyphens.
+pub fn valid_name(name: &str) -> bool {
+    let labels: Vec<&str> = name.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|l| {
+            !l.is_empty()
+                && l.len() <= 30
+                && l.chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        })
 }
 
 /// The longest name in `names` that `group` belongs to; without one, the

@@ -452,6 +452,57 @@ impl Service {
             .map_err(|e| anyhow!("{e}"))
     }
 
+    /// Where pit.world groups calls go: the active source when it is the
+    /// groups, else the saved groups account, else a read-only reader.
+    fn groups_provider(&self) -> Result<Arc<dyn ContentProvider>> {
+        let active = self.provider();
+        if active.plain_names() {
+            return Ok(active);
+        }
+        let state = self.read();
+        let token = state.store.list().iter().find_map(|a| match &a.kind {
+            accounts::AccountKind::PitNews { token } => Some((token.clone(), a.username.clone())),
+            _ => None,
+        });
+        drop(state);
+        let (token, handle) = token.unwrap_or((None, None));
+        let config = crate::providers::pitnews::PitNewsConfig::new(
+            if self.public { None } else { token },
+            handle,
+        );
+        Ok(Arc::new(
+            crate::providers::pitnews::PitNewsProvider::new(config).map_err(|e| anyhow!("{e}"))?,
+        ))
+    }
+
+    /// pit.world groups to join: suggestions for an empty query, else matches.
+    pub async fn discover_groups(
+        &self,
+        query: &str,
+        limit: Option<u32>,
+    ) -> Result<Vec<crate::providers::GroupInfo>> {
+        self.groups_provider()?
+            .discover_groups(query, limit.unwrap_or(10).clamp(1, 50) as usize)
+            .await
+            .map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Join (or leave) a pit.world group on the server; needs a signed-in
+    /// groups account (`reddttytui login pit`).
+    pub async fn join_group(&self, name: &str, on: bool) -> Result<()> {
+        if self.public {
+            bail!("joining groups is off on the public instance");
+        }
+        let provider = self.groups_provider()?;
+        if !provider.can_write() {
+            bail!("joining needs a signed-in pit.world groups account: run `reddttytui login pit`");
+        }
+        provider
+            .join_group(name.trim(), on)
+            .await
+            .map_err(|e| anyhow!("{e}"))
+    }
+
     pub async fn subreddit(&self, name: &str) -> Result<Subreddit> {
         let name =
             normalize_subreddit(name).ok_or_else(|| anyhow!("invalid subreddit `{name}`"))?;
