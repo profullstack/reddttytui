@@ -41,6 +41,10 @@ pub const HELP_SECTIONS: &[HelpSection] = &[
             entry("←", "Focus sidebar (shows it if wide)"),
             entry("Space / F10", "Actions menu for the selected post"),
             entry("c / P", "Write a new post (in this subreddit)"),
+            entry(
+                "+",
+                "Join groups (pit.world groups): suggestions, type to filter",
+            ),
             entry("Backspace", "Back"),
             entry("PgUp / PgDn", "Move by half a viewport"),
             entry("Home / End", "First / last loaded post"),

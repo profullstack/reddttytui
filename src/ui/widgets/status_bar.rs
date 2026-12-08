@@ -50,6 +50,12 @@ pub fn render(
                 ("Ctrl+U", "Clear"),
             ],
             Some(Modal::Confirm(_)) => vec![("Enter/y", "Remove"), ("Esc/n", "Cancel")],
+            Some(Modal::JoinGroups(_)) => vec![
+                ("↑/↓", "Choose"),
+                ("Enter", "Join"),
+                ("→", "Open"),
+                ("Esc", "Close"),
+            ],
             Some(Modal::Compose(_)) => vec![
                 ("↑/↓", "Field"),
                 ("Ctrl+S", "Send"),
@@ -464,6 +470,7 @@ fn compact_pairs(
         Some(Modal::Help(_)) => vec![("j/k", "Scroll"), ("Esc/?", "Close")],
         Some(Modal::Confirm(_)) => vec![("y", "Remove"), ("Esc", "Cancel")],
         Some(Modal::Compose(_)) => vec![("Ctrl+S", "Send"), ("Esc", "Close")],
+        Some(Modal::JoinGroups(_)) => vec![("Enter", "Join"), ("Esc", "Close")],
         Some(Modal::Recovery(_)) => vec![("j/k", "Move"), ("Enter", "Select"), ("Esc", "Close")],
         Some(Modal::Text(modal)) if modal.kind == TextKind::GoToSubreddit => {
             vec![("Enter", "Open"), ("Esc", "Close")]

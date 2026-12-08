@@ -331,6 +331,11 @@ pub fn user(name: &str) -> String {
     }
 }
 
+/// Whether names show without `r/` / `u/` (the active source is newsgroups).
+pub fn plain_names() -> bool {
+    PLAIN_NAMES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

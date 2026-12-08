@@ -178,6 +178,23 @@ and `c` replies or starts a thread. Search covers every name at once. Reading
 needs no account; posting signs in once with CoinPay and also reuses a token
 `pitnews login` saved.
 
+It is one press away: **pit.world groups** in the sidebar (and **Reddit** to go
+back). **Join groups** (`+`, or the sidebar entry) suggests 10 to start
+(alt.2600, alt.binaries.movies, sci.astro, comp.lang, comp.unix, ...) and
+filters as you type across every name; Enter joins, → opens. A whole hierarchy
+(`sci.astro`) reads every group under it, and a name that does not exist yet
+is created the first time it is opened.
+
+```sh
+reddttytui groups              # 10 suggestions
+reddttytui groups astro        # matches
+reddttytui join sci.astro.help # or: leave
+reddttytui feed sci.astro      # read a hierarchy or a group
+```
+
+The same is in the API (`GET /api/groups?q=`, `POST /api/groups/join`), the MCP
+server (`discover_groups`, `join_group`) and the web app (Join groups page).
+
 ## Accounts & login
 
 Save several sources and switch between them. Accounts live in

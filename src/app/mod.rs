@@ -6,6 +6,7 @@ pub mod gallery;
 pub mod health;
 pub mod help;
 pub mod hit;
+pub mod join;
 pub mod modal;
 pub mod post;
 pub mod sidebar;
@@ -731,6 +732,20 @@ impl App {
     // ------------------------------------------------------------------
 
     pub fn open_feed(&mut self, spec: FeedSpec, sort_override: Option<FeedSort>, push: bool) {
+        if let FeedSpec::Subreddit(name) = &spec {
+            if name == sidebar::SWITCH_TO_GROUPS {
+                self.switch_to_groups();
+                return;
+            }
+            if name == sidebar::SWITCH_TO_REDDIT {
+                self.switch_to_reddit();
+                return;
+            }
+            if name == sidebar::JOIN_GROUPS {
+                self.open_join_groups();
+                return;
+            }
+        }
         if !push {
             self.nav.clear();
         } else if let Some(View::Feed(current)) = self.nav.last()
@@ -962,7 +977,13 @@ impl App {
         }
         self.clamp_sidebar();
         if added {
-            self.notify(NoticeKind::Success, format!("r/{name} added to favorites."));
+            self.notify(
+                NoticeKind::Success,
+                format!(
+                    "{} added to favorites.",
+                    crate::utils::text::community(&name)
+                ),
+            );
         }
     }
 
@@ -2628,6 +2649,10 @@ impl App {
             self.compose_key(key);
             return;
         }
+        if matches!(self.modal, Some(Modal::JoinGroups(_))) {
+            self.join_key(key);
+            return;
+        }
         let Some(modal) = self.modal.clone() else {
             return;
         };
@@ -2776,7 +2801,7 @@ impl App {
         }
 
         match modal {
-            Modal::Compose(_) => {}
+            Modal::Compose(_) | Modal::JoinGroups(_) => {}
             Modal::Help(mut help) => {
                 let width = self.size.width;
                 let height = self.size.height;
@@ -3605,6 +3630,7 @@ impl App {
             KeyCode::Backspace => self.back(),
             KeyCode::Char('c') => self.open_compose(),
             KeyCode::Char('P') => self.open_new_post(),
+            KeyCode::Char('+') if self.provider.plain_names() => self.open_join_groups(),
             KeyCode::Char('f') => self.toggle_favorite(),
             KeyCode::Char('b') => self.toggle_bookmark_current(),
             KeyCode::Char('B') => self.open_bookmarks(),
@@ -3711,6 +3737,7 @@ impl App {
             KeyCode::Enter if self.focus == Focus::Comments => self.toggle_comment(),
             KeyCode::Char('c') => self.open_compose(),
             KeyCode::Char('P') => self.open_new_post(),
+            KeyCode::Char('+') if self.provider.plain_names() => self.open_join_groups(),
             KeyCode::Char('v') => self.open_gallery(),
             KeyCode::Char('o') => self.open_url(),
             KeyCode::Char('x') => self.reveal_current(),
@@ -4086,6 +4113,7 @@ impl App {
                 let _ = tx.send(AppEvent::CommentSubmitted {
                     view,
                     request,
+                    parent,
                     result,
                 });
             });
@@ -4111,16 +4139,32 @@ impl App {
         &mut self,
         view: ViewId,
         request: u64,
+        parent: String,
         result: Result<Comment, ProviderError>,
     ) {
         let waiting = self.compose_waiting_on(request);
         match result {
-            Ok(_) => {
+            Ok(mut reply) => {
                 if waiting {
                     self.modal = None;
                 }
                 self.compose_draft = None;
                 let demo = self.provider.is_demo();
+                if reply.author.trim().is_empty() {
+                    reply.author = self
+                        .account_label
+                        .as_deref()
+                        .and_then(|l| l.split(" · ").next())
+                        .map(|who| who.trim_start_matches("u/").to_string())
+                        .unwrap_or_else(|| "you".into());
+                }
+                if reply.created_utc == 0 {
+                    reply.created_utc = chrono::Utc::now().timestamp();
+                }
+                if let Some(post) = self.post_mut(view) {
+                    let width = post.last_comment_width.max(40);
+                    post.insert_reply(&parent, reply, width);
+                }
                 self.notify(
                     NoticeKind::Success,
                     if demo {
@@ -4129,9 +4173,6 @@ impl App {
                         "Reply posted."
                     },
                 );
-                if !demo && self.post_mut(view).is_some() {
-                    self.request_comments(view);
-                }
             }
             Err(error) => {
                 let message = error.to_string();
@@ -4888,6 +4929,176 @@ impl App {
         }
     }
 
+    /// "Join groups": suggestions now, matches as you type.
+    pub fn open_join_groups(&mut self) {
+        self.modal = Some(Modal::JoinGroups(join::JoinGroupsModal::default()));
+        self.discover_groups();
+        self.dirty = true;
+    }
+
+    fn discover_groups(&mut self) {
+        let request = self.begin_request();
+        let query = match &mut self.modal {
+            Some(Modal::JoinGroups(modal)) => {
+                modal.loading = Some(request);
+                modal.query.value.clone()
+            }
+            _ => return,
+        };
+        let provider = self.provider.clone();
+        let tx = self.tx.clone();
+        spawn_guarded(async move {
+            let result = provider.discover_groups(&query, 10).await;
+            let _ = tx.send(AppEvent::GroupsDiscovered { request, result });
+        });
+    }
+
+    fn join_key(&mut self, key: KeyEvent) {
+        self.dirty = true;
+        let Some(Modal::JoinGroups(modal)) = &mut self.modal else {
+            return;
+        };
+        let mut changed = false;
+        match key.code {
+            KeyCode::Esc => {
+                self.modal = None;
+                return;
+            }
+            KeyCode::Up => modal.move_by(-1),
+            KeyCode::Down | KeyCode::Tab => modal.move_by(1),
+            KeyCode::BackTab => modal.move_by(-1),
+            KeyCode::Enter => {
+                self.join_selected();
+                return;
+            }
+            KeyCode::Right if modal.query.cursor >= modal.query.value.chars().count() => {
+                if let Some(group) = modal.current().cloned() {
+                    self.modal = None;
+                    self.open_feed(FeedSpec::Subreddit(group.name), None, true);
+                }
+                return;
+            }
+            KeyCode::Right => modal.query.right(),
+            KeyCode::Left => modal.query.left(),
+            KeyCode::Home => modal.query.home(),
+            KeyCode::End => modal.query.end(),
+            KeyCode::Backspace => {
+                modal.query.backspace();
+                changed = true;
+            }
+            KeyCode::Delete => {
+                modal.query.delete();
+                changed = true;
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                modal.query = Default::default();
+                changed = true;
+            }
+            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+                modal.query.insert(c);
+                changed = true;
+            }
+            _ => {}
+        }
+        if changed {
+            modal.selected = 0;
+            self.discover_groups();
+        }
+    }
+
+    /// Enter on a group: join or leave it on the server when signed in; a
+    /// whole hierarchy (or no account) is a local favorite instead.
+    fn join_selected(&mut self) {
+        let Some(Modal::JoinGroups(modal)) = &self.modal else {
+            return;
+        };
+        let Some(group) = modal.current().cloned() else {
+            return;
+        };
+        if group.kind == "group" && self.provider.can_write() {
+            let on = !group.joined;
+            let provider = self.provider.clone();
+            let tx = self.tx.clone();
+            let name = group.name.clone();
+            spawn_guarded(async move {
+                let result = provider.join_group(&name, on).await;
+                let _ = tx.send(AppEvent::GroupJoined { name, on, result });
+            });
+            return;
+        }
+        let before = self.settings.clone();
+        let added = self.settings.toggle_favorite(&group.name);
+        if !self.persist() {
+            self.settings = before;
+            return;
+        }
+        self.clamp_sidebar();
+        self.notify(
+            NoticeKind::Success,
+            if added {
+                format!("{} joined (favorites).", group.name)
+            } else {
+                format!("{} removed from favorites.", group.name)
+            },
+        );
+        self.dirty = true;
+    }
+
+    fn on_group_joined(&mut self, name: String, on: bool, result: Result<(), ProviderError>) {
+        match result {
+            Ok(()) => {
+                if let Some(Modal::JoinGroups(modal)) = &mut self.modal {
+                    for group in modal.results.iter_mut().filter(|g| g.name == name) {
+                        group.joined = on;
+                    }
+                }
+                self.notify(
+                    NoticeKind::Success,
+                    if on {
+                        format!("Joined {name}.")
+                    } else {
+                        format!("Left {name}.")
+                    },
+                );
+                self.request_subscriptions();
+            }
+            Err(error) => self.notify(NoticeKind::Error, format!("Could not join {name}: {error}")),
+        }
+        self.dirty = true;
+    }
+
+    /// The sidebar's "pit.world groups": use the saved groups account, or
+    /// make a read-only one (sign in later from L to post).
+    pub fn switch_to_groups(&mut self) {
+        let existing = self
+            .account_store()
+            .list()
+            .iter()
+            .find(|a| matches!(a.kind, crate::accounts::AccountKind::PitNews { .. }))
+            .map(|a| a.id.clone());
+        match existing {
+            Some(id) => self.switch_account(&id),
+            None => self.add_account(crate::accounts::pit_login::anonymous()),
+        }
+    }
+
+    /// The sidebar's "Reddit": back to the first Reddit account.
+    pub fn switch_to_reddit(&mut self) {
+        let id = self
+            .account_store()
+            .list()
+            .iter()
+            .find(|a| !matches!(a.kind, crate::accounts::AccountKind::PitNews { .. }))
+            .map(|a| a.id.clone());
+        match id {
+            Some(id) => self.switch_account(&id),
+            None => self.notify(
+                NoticeKind::Info,
+                "No Reddit account saved yet. Press L to add one.",
+            ),
+        }
+    }
+
     /// Make `id` the active account and reload everything on it.
     pub fn switch_account(&mut self, id: &str) {
         let store = self.account_store();
@@ -5274,6 +5485,12 @@ impl App {
             }
             _ => {
                 let mut menu = context::ContextMenu::general(x, y);
+                if self.provider.plain_names() {
+                    menu.items.insert(
+                        0,
+                        context::ContextItem::new("users", "Join groups", "+", KeyCode::Char('+')),
+                    );
+                }
                 if matches!(self.nav.last(), Some(View::Post(_))) {
                     menu.items.insert(
                         0,
@@ -5452,6 +5669,17 @@ impl App {
         match target {
             None | Some(HitTarget::ModalClose) if matches!(self.modal, Some(Modal::Compose(_))) => {
                 self.close_compose();
+            }
+            Some(HitTarget::ModalItem(index))
+                if matches!(self.modal, Some(Modal::JoinGroups(_))) =>
+            {
+                if let Some(Modal::JoinGroups(modal)) = &mut self.modal {
+                    if modal.selected == index {
+                        self.join_selected();
+                    } else {
+                        modal.selected = index;
+                    }
+                }
             }
             Some(HitTarget::ModalItem(index)) if matches!(self.modal, Some(Modal::Compose(_))) => {
                 self.compose_click(index);
@@ -5678,6 +5906,21 @@ impl App {
             AppEvent::Resize(width, height) => self.set_size(width, height),
             AppEvent::AccountLoggedIn { result } => self.on_account_logged_in(result),
             AppEvent::PitDeviceCode { result } => self.on_pit_device_code(result),
+            AppEvent::GroupsDiscovered { request, result } => {
+                if let Some(Modal::JoinGroups(modal)) = &mut self.modal
+                    && modal.loading == Some(request)
+                {
+                    match result {
+                        Ok(groups) => modal.set_results(groups),
+                        Err(error) => {
+                            modal.loading = None;
+                            modal.error = Some(error.to_string());
+                        }
+                    }
+                    self.dirty = true;
+                }
+            }
+            AppEvent::GroupJoined { name, on, result } => self.on_group_joined(name, on, result),
             AppEvent::SubscriptionsLoaded { generation, result } => {
                 if generation == self.subscriptions_generation {
                     match result {
@@ -5771,8 +6014,9 @@ impl App {
             AppEvent::CommentSubmitted {
                 view,
                 request,
+                parent,
                 result,
-            } => self.handle_comment_submitted(view, request, result),
+            } => self.handle_comment_submitted(view, request, parent, result),
             AppEvent::PostSubmitted {
                 request,
                 subreddit,

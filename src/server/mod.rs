@@ -156,6 +156,8 @@ pub fn router(state: Arc<ApiState>) -> Router {
         .route("/more/{id}", get(get_more_comments))
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/subscriptions", get(subscriptions))
+        .route("/groups", get(discover_groups))
+        .route("/groups/join", post(join_group))
         .merge(pair_routes())
         .route("/search", get(search))
         .route("/media", get(media))
@@ -285,6 +287,7 @@ fn public_router(state: Arc<ApiState>) -> Router {
         .route("/more/{id}", get(get_more_comments))
         .route("/subreddit/{name}", get(get_subreddit))
         .route("/subscriptions", get(public_subscriptions))
+        .route("/groups", get(discover_groups))
         .route("/search", get(search))
         .route("/media", get(media))
         .merge(pair_routes())
@@ -500,6 +503,42 @@ async fn public_subscriptions(
         .await
         .map_err(|e| ApiError(StatusCode::BAD_GATEWAY, e.to_string()))?;
     Ok(Json(json!({ "subscriptions": subs })))
+}
+
+#[derive(serde::Deserialize)]
+struct GroupsParams {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+/// pit.world groups to join: suggestions, or matches for `q`.
+async fn discover_groups(
+    State(state): State<Arc<ApiState>>,
+    Query(p): Query<GroupsParams>,
+) -> ApiResult<Json<Value>> {
+    let groups = state.service.discover_groups(&p.q, p.limit).await?;
+    Ok(Json(json!({ "groups": groups })))
+}
+
+#[derive(serde::Deserialize)]
+struct JoinBody {
+    name: String,
+    #[serde(default = "yes")]
+    on: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+async fn join_group(
+    State(state): State<Arc<ApiState>>,
+    Json(body): Json<JoinBody>,
+) -> ApiResult<Json<Value>> {
+    state.service.join_group(&body.name, body.on).await?;
+    Ok(Json(json!({ "group": body.name, "joined": body.on })))
 }
 
 async fn source(State(state): State<Arc<ApiState>>) -> Json<Value> {

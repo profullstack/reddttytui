@@ -176,6 +176,41 @@ impl PostView {
         self.comments_error = None;
     }
 
+    /// Show a reply we just posted without refetching (a fresh fetch can
+    /// still be the cached page without it). `parent` is `t3_…` for the post
+    /// or `t1_<id>` for a comment. Selects the new reply.
+    pub fn insert_reply(&mut self, parent: &str, reply: Comment, width: u16) {
+        fn place(list: &mut [Comment], target: &str, reply: &mut Option<Comment>) {
+            for comment in list.iter_mut() {
+                if reply.is_none() {
+                    return;
+                }
+                if comment.id == target {
+                    if let Some(r) = reply.take() {
+                        comment.replies.insert(0, r);
+                    }
+                    return;
+                }
+                place(&mut comment.replies, target, reply);
+            }
+        }
+        let id = reply.id.clone();
+        let mut pending = Some(reply);
+        if let Some(target) = parent.strip_prefix("t1_") {
+            self.collapsed.remove(target);
+            place(&mut self.comments, target, &mut pending);
+        }
+        if let Some(reply) = pending {
+            self.comments.insert(0, reply);
+        }
+        self.post.num_comments = self.post.num_comments.saturating_add(1);
+        self.comments_dirty = true;
+        self.rebuild_comments(width);
+        if let Some(index) = self.rows.iter().position(|r| r.id == id) {
+            self.selected = index;
+        }
+    }
+
     pub fn rebuild_comments(&mut self, width: u16) {
         if width == 0 {
             return;

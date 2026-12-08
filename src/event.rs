@@ -74,10 +74,23 @@ pub enum AppEvent {
     PitDeviceCode {
         result: Result<(String, String), String>,
     },
+    /// Join-groups suggestions or matches arrived.
+    GroupsDiscovered {
+        request: u64,
+        result: Result<Vec<crate::providers::GroupInfo>, ProviderError>,
+    },
+    /// A server-side join / leave finished.
+    GroupJoined {
+        name: String,
+        on: bool,
+        result: Result<(), ProviderError>,
+    },
     /// A reply sent from the compose box was accepted (or refused).
     CommentSubmitted {
         view: ViewId,
         request: u64,
+        /// What was replied to: `t3_…` (the post) or `t1_…` (a comment).
+        parent: String,
         result: Result<Comment, ProviderError>,
     },
     /// A new post sent from the compose box was accepted (or refused).

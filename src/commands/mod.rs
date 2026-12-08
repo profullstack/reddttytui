@@ -116,6 +116,36 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
             }
             Ok(())
         }
+        Command::Groups { query, limit, json } => {
+            let service = build_service(cli, settings)?;
+            let groups = service
+                .discover_groups(&query.join(" "), Some(*limit))
+                .await?;
+            if *json {
+                println!("{}", serde_json::to_string_pretty(&groups)?);
+            } else if groups.is_empty() {
+                println!("No groups match.");
+            } else {
+                for g in &groups {
+                    let mark = if g.joined { "✓" } else { " " };
+                    let detail = if g.kind == "hierarchy" {
+                        "all groups".to_string()
+                    } else {
+                        g.description.clone()
+                    };
+                    println!("{mark} {:<32} {}", g.name, sanitize(&detail));
+                }
+                eprintln!("join one: reddttytui join <group>   read one: reddttytui feed <group>");
+            }
+            Ok(())
+        }
+        Command::Join { group } | Command::Leave { group } => {
+            let on = matches!(&cli.command, Some(Command::Join { .. }));
+            let service = build_service(cli, settings)?;
+            service.join_group(group, on).await?;
+            println!("{} {group}", if on { "Joined" } else { "Left" });
+            Ok(())
+        }
         Command::Subs { json } => {
             let service = build_service(cli, settings)?;
             let subs = service.subscriptions().await?;

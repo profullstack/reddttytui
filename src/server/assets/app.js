@@ -240,6 +240,7 @@ async function route() {
     if (r.name === "feed") await renderFeed(r, gen);
     else if (r.name === "search") await renderSearch(r, gen);
     else if (r.name === "saved") await renderSaved(r, gen);
+    else if (r.name === "groups") await renderGroups(r, gen);
     else if (r.name === "post") await renderPost(r, gen);
     else if (r.name === "accounts") await renderAccounts(r);
     else if (r.name === "pair") await renderPair(r, gen);
@@ -294,7 +295,7 @@ function renderSide() {
   const subs = subscriptions && subscriptions.length ? subscriptions : null;
   const saved = lib.bookmarks().length;
   side.innerHTML = `<div class="side-head">NAVIGATION</div>
-    ${nav("#/", "home", "Home")}${nav("#/popular", "zap", "Popular")}${nav("#/saved", "bookmark", "Saved", saved ? `<small>${saved}</small>` : "")}${nav("#/search", "search", "Search")}
+    ${nav("#/", "home", "Home")}${nav("#/popular", "zap", "Popular")}${nav("#/saved", "bookmark", "Saved", saved ? `<small>${saved}</small>` : "")}${nav("#/search", "search", "Search")}${nav("#/groups", "users", "Join groups")}
     <div class="side-head">${icon("star")} FAVORITES</div>
     ${favs.length ? favs.map(subLink).join("") : `<p class="side-hint">Press <kbd>f</kbd> or tap ${icon("star")} on a community to add it.</p>`}
     <div class="side-head">${subs ? "SUBSCRIPTIONS" : "COMMUNITIES"}</div>
@@ -604,6 +605,84 @@ async function renderSearch(r, gen) {
     if (after) qs.set("after", after);
     return api("search?" + qs);
   }, scope, { empty: `No posts match <b>${esc(q)}</b>${sub ? ` in r/${esc(sub)}` : ""}.` });
+}
+
+// ---- pit.world groups ----------------------------------------------------------
+// Usenet-style newsgroups at social.<name>.pit.world: 10 suggestions, type to
+// filter, join (a server subscription when the app runs locally with a groups
+// account; otherwise a favorite on this device), open on its own site.
+function groupHome(name) {
+  // A group lives on the name it starts with; the first two labels are close
+  // enough for a link (the site redirects within its own name).
+  const parts = String(name).split(".");
+  const host = parts.length > 2 ? parts.slice(0, 2).join(".") : name;
+  const path = parts.length > 2 ? `g/${encodeURIComponent(name)}` : "";
+  return `https://social.${host}.pit.world/${path}`;
+}
+async function renderGroups(r, gen) {
+  const q = r.q.get("q") || "";
+  sortsBar.innerHTML = `<span class="title">${icon("users")} Join groups</span><span class="sorts-hint">pit.world groups · Usenet-style, plain text</span>`;
+  view.innerHTML = `<div class="groups">
+    <input id="groups-q" class="groups-q" type="search" placeholder="Filter: alt.2600, astro, comp.lang…" value="${esc(q)}" autocomplete="off">
+    <p class="side-hint" id="groups-hint">${q ? "Searching…" : "Suggestions. Type to search every name; a.b that does not exist yet is created when opened."}</p>
+    <div id="groups-list" class="groups-list"></div>
+  </div>`;
+  const input = $("#groups-q");
+  const list = $("#groups-list");
+  let seq = 0;
+  const load = async (text) => {
+    const mine = ++seq;
+    $("#groups-hint").textContent = text ? "Searching…" : "Suggestions. Type to search every name; a.b that does not exist yet is created when opened.";
+    let groups = [];
+    try { groups = (await api("groups?" + new URLSearchParams({ q: text, limit: "10" }))).groups || []; }
+    catch (e) { if (mine === seq) list.innerHTML = `<p class="empty">${esc(e.message || String(e))}</p>`; return; }
+    if (mine !== seq || gen !== generation) return;
+    if (text) $("#groups-hint").textContent = groups.length ? "Matches" : "No groups match.";
+    const favs = lib.favorites().map((f) => f.toLowerCase());
+    list.innerHTML = groups.map((g) => {
+      const on = g.joined || favs.includes(g.name.toLowerCase());
+      const detail = [g.description, g.kind === "hierarchy" ? "all groups" : "", g.threads ? `${g.threads} threads` : ""].filter(Boolean).join(" · ");
+      return `<div class="group-row">
+        <a class="group-name" href="${esc(groupHome(g.name))}" target="_blank" rel="noopener noreferrer">${esc(g.name)}</a>
+        <span class="group-detail">${esc(detail)}</span>
+        <button class="btn group-join" data-group="${esc(g.name)}" data-kind="${esc(g.kind)}" data-on="${on ? 1 : 0}">${on ? "Joined" : "Join"}</button>
+      </div>`;
+    }).join("");
+  };
+  let timer = 0;
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      history.replaceState(null, "", input.value ? `#/groups?q=${encodeURIComponent(input.value)}` : "#/groups");
+      load(input.value.trim());
+    }, 200);
+  });
+  list.addEventListener("click", async (event) => {
+    const button = event.target.closest(".group-join");
+    if (!button) return;
+    const name = button.dataset.group;
+    const on = button.dataset.on !== "1";
+    // Locally, a group (not a whole hierarchy) joins on the server when a
+    // groups account is signed in; otherwise it is a favorite here.
+    if (!PUBLIC && button.dataset.kind === "group") {
+      try {
+        await api("groups/join", { method: "POST", body: { name, on } });
+        button.dataset.on = on ? "1" : "0";
+        button.textContent = on ? "Joined" : "Join";
+        toast(on ? `Joined ${name}` : `Left ${name}`);
+        return;
+      } catch { /* no groups account: fall back to a favorite */ }
+    }
+    const isFav = lib.favorites().some((f) => f.toLowerCase() === name.toLowerCase());
+    if (isFav === on) return;
+    lib.toggleFavorite(name);
+    button.dataset.on = on ? "1" : "0";
+    button.textContent = on ? "Joined" : "Join";
+    toast(on ? `${name} saved to favorites` : `${name} removed`);
+    renderSide();
+  });
+  input.focus();
+  await load(q);
 }
 
 async function renderSaved(r, gen) {

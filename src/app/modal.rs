@@ -827,6 +827,7 @@ pub enum Modal {
     CommandPalette(CommandPaletteModal),
     Recovery(RecoveryModal),
     Compose(crate::app::compose::ComposeModal),
+    JoinGroups(crate::app::join::JoinGroupsModal),
 }
 
 impl Modal {
@@ -839,6 +840,7 @@ impl Modal {
             },
             Self::Range(_) => "Top time range",
             Self::Text(modal) => &modal.title,
+            Self::JoinGroups(_) => "Join groups",
             Self::Compose(modal) => match modal.target {
                 crate::app::compose::ComposeTarget::Post => "New post",
                 crate::app::compose::ComposeTarget::Comment { .. } => "Reply",

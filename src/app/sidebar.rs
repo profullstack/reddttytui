@@ -24,6 +24,11 @@ pub struct SidebarState {
     pub subscriptions: Vec<String>,
 }
 
+/// Sidebar entries that switch the source instead of opening a feed.
+pub const SWITCH_TO_GROUPS: &str = "::pit.world-groups";
+pub const SWITCH_TO_REDDIT: &str = "::reddit";
+pub const JOIN_GROUPS: &str = "::join-groups";
+
 pub const SUGGESTED: [&str; 10] = [
     "rust",
     "linux",
@@ -44,7 +49,7 @@ pub fn sections(
 ) -> Vec<SidebarSection> {
     let mut out = Vec::new();
 
-    let nav = vec![
+    let mut nav = vec![
         SidebarEntry {
             label: "Home".into(),
             spec: FeedSpec::Home,
@@ -56,6 +61,24 @@ pub fn sections(
             favorite: false,
         },
     ];
+    if crate::utils::text::plain_names() {
+        nav.push(SidebarEntry {
+            label: "Join groups".into(),
+            spec: FeedSpec::Subreddit(JOIN_GROUPS.into()),
+            favorite: false,
+        });
+        nav.push(SidebarEntry {
+            label: "Reddit".into(),
+            spec: FeedSpec::Subreddit(SWITCH_TO_REDDIT.into()),
+            favorite: false,
+        });
+    } else {
+        nav.push(SidebarEntry {
+            label: "pit.world groups".into(),
+            spec: FeedSpec::Subreddit(SWITCH_TO_GROUPS.into()),
+            favorite: false,
+        });
+    }
     let _ = caps.saved; // Saved is not implemented by either provider yet.
     out.push(SidebarSection {
         title: "NAVIGATION",
@@ -78,7 +101,7 @@ pub fn sections(
                 .collect(),
             empty_hint: "",
         });
-    } else {
+    } else if !crate::utils::text::plain_names() {
         let communities: Vec<SidebarEntry> = SUGGESTED
             .iter()
             .filter(|name| !favorites.iter().any(|f| f.eq_ignore_ascii_case(name)))

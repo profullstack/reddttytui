@@ -77,6 +77,9 @@ pub fn render_modal(
         Modal::Appearance(modal) => render_appearance(frame, area, modal, settings, theme, hit_map),
         Modal::CommandPalette(modal) => render_command_palette(frame, area, modal, theme, hit_map),
         Modal::Recovery(modal) => render_recovery(frame, area, modal, theme, hit_map),
+        Modal::JoinGroups(modal) => {
+            super::join::render_join(frame, area, modal, &settings.favorites, theme, hit_map)
+        }
         Modal::Compose(modal) => super::compose::render_compose(frame, area, modal, theme, hit_map),
     }
 }
