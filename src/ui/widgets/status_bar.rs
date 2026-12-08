@@ -147,6 +147,7 @@ pub fn render(
                 if feed.has_more || feed.loading_more {
                     pairs.push(("↓", "More"));
                 }
+                pairs.push(("L", "Accounts"));
                 pairs.push(("?", "Help"));
                 pairs.push(("q", "Quit"));
                 pairs

@@ -2363,3 +2363,15 @@ fn sidebar_offers_pit_world_groups_on_reddit() {
             .any(|e| e.label == "pit.world groups")
     );
 }
+
+#[test]
+fn sidebar_accounts_entry_opens_the_accounts_panel() {
+    let mut app = App::test_with_posts(vec![post("p")]);
+    let entry = app
+        .sidebar_entries()
+        .into_iter()
+        .find(|e| e.label == "Accounts")
+        .expect("Accounts in the sidebar");
+    app.open_feed(entry.spec, None, true);
+    assert!(app.accounts_panel.is_some());
+}
