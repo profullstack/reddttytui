@@ -121,7 +121,7 @@ pub fn sections(
 
 fn subreddit_entry(name: &str, favorite: bool) -> SidebarEntry {
     SidebarEntry {
-        label: format!("r/{name}"),
+        label: crate::utils::text::community(name),
         spec: FeedSpec::Subreddit(name.to_string()),
         favorite,
     }

@@ -324,7 +324,7 @@ impl TextModal {
     pub fn scope_label(&self) -> String {
         match self.search_scope() {
             SearchScope::All => "All Reddit".to_string(),
-            SearchScope::Subreddit(name) => format!("r/{name}"),
+            SearchScope::Subreddit(name) => crate::utils::text::community(&name),
         }
     }
 }

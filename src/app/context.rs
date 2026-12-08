@@ -119,7 +119,7 @@ impl ContextMenu {
         ContextMenu::new(
             x,
             y,
-            format!("u/{author}"),
+            crate::utils::text::user(author),
             vec![
                 ContextItem::new("chat", "Reply", "c", KeyCode::Char('c')),
                 ContextItem::new("list", "Collapse / expand", "Enter", KeyCode::Enter),

@@ -8,7 +8,7 @@
 use crate::accounts::login::OAuthLogin;
 
 /// What the add-account chooser offers, in order.
-pub const ADD_CHOICES: [(&str, &str, &str); 4] = [
+pub const ADD_CHOICES: [(&str, &str, &str); 5] = [
     (
         "log-in",
         "Old Reddit session",
@@ -23,6 +23,11 @@ pub const ADD_CHOICES: [(&str, &str, &str); 4] = [
         "server",
         "Redlib instance",
         "a privacy front end, read-only",
+    ),
+    (
+        "users",
+        "pit.world groups",
+        "newsgroups like Usenet; sign in with CoinPay or read-only",
     ),
     ("rocket", "Demo", "offline sample data"),
 ];
@@ -41,6 +46,12 @@ pub enum PanelMode {
     OAuthWaiting(Box<OAuthLogin>),
     /// A Redlib base URL.
     Redlib,
+    /// pit.world groups: a CoinPay device code to approve (once it
+    /// arrives), or a pasted `pn_` token; empty Enter = read-only.
+    Pit {
+        user_code: Option<String>,
+        uri: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +99,7 @@ impl AccountsPanel {
                 | PanelMode::OAuthClient
                 | PanelMode::OAuthWaiting(_)
                 | PanelMode::Redlib
+                | PanelMode::Pit { .. }
         )
     }
 

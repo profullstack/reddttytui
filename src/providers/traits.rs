@@ -126,6 +126,11 @@ pub trait ContentProvider: Send + Sync {
         ))
     }
 
+    /// Communities and people are shown without `r/` / `u/` (newsgroups).
+    fn plain_names(&self) -> bool {
+        false
+    }
+
     /// Whether this source can post and comment as a signed-in user.
     fn can_write(&self) -> bool {
         false

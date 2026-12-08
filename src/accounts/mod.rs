@@ -9,6 +9,7 @@
 //! "config" account).
 
 pub mod login;
+pub mod pit_login;
 
 use std::path::{Path, PathBuf};
 
@@ -39,6 +40,12 @@ pub enum AccountKind {
     OldRedditSession { cookie: String },
     /// A user-chosen Redlib instance (no login).
     Redlib { instance: String },
+    /// pit.world groups (newsgroups at social.<name>.pit.world). Without a
+    /// `pn_` token it reads only.
+    PitNews {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// Embedded synthetic data.
     Demo,
 }
@@ -49,6 +56,7 @@ impl AccountKind {
             Self::RedditOAuth { .. } => "Reddit OAuth",
             Self::OldRedditSession { .. } => "Old Reddit",
             Self::Redlib { .. } => "Redlib",
+            Self::PitNews { .. } => "pit.world groups",
             Self::Demo => "Demo",
         }
     }
@@ -59,6 +67,7 @@ impl AccountKind {
             Self::RedditOAuth { .. } => "oauth",
             Self::OldRedditSession { .. } => "session",
             Self::Redlib { .. } => "redlib",
+            Self::PitNews { .. } => "pit",
             Self::Demo => "demo",
         }
     }
@@ -106,6 +115,7 @@ impl Account {
     /// `u/name · Old Reddit`, `redlib.example · Redlib`, `Demo`.
     pub fn display(&self) -> String {
         let who = match (&self.username, &self.kind) {
+            (Some(name), AccountKind::PitNews { .. }) if !name.is_empty() => Some(name.clone()),
             (Some(name), _) if !name.is_empty() => Some(format!("u/{name}")),
             (_, AccountKind::Redlib { instance }) => Some(
                 url::Url::parse(instance)
@@ -135,6 +145,11 @@ impl Account {
             )),
             AccountKind::OldRedditSession { cookie } => Some(format!("cookie {}", mask(cookie))),
             AccountKind::Redlib { instance } => Some(instance.clone()),
+            AccountKind::PitNews { token } => Some(
+                token
+                    .as_deref()
+                    .map_or("read-only".to_string(), |t| format!("token {}", mask(t))),
+            ),
             AccountKind::Demo => None,
         };
         AccountSummary {
@@ -463,6 +478,23 @@ pub fn build_provider_for(
         ),
         AccountKind::OldRedditSession { cookie } => {
             providers::old_reddit_provider_with(settings, Some(cookie.clone()), notices)
+        }
+        AccountKind::PitNews { token } => {
+            let config = crate::providers::pitnews::PitNewsConfig::new(
+                token.clone(),
+                account.username.clone(),
+            );
+            match crate::providers::pitnews::PitNewsProvider::new(config) {
+                Ok(provider) => ProviderSetup {
+                    provider: std::sync::Arc::new(provider),
+                    notices,
+                    demo: false,
+                },
+                Err(error) => {
+                    tracing::warn!(error = %error, "pit.world groups unavailable");
+                    providers::demo_provider(notices)
+                }
+            }
         }
         AccountKind::Redlib { instance } => {
             // Adding a Redlib account is the same explicit opt-in as the

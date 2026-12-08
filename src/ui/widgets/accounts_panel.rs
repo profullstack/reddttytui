@@ -45,6 +45,7 @@ pub fn render(
         PanelMode::Cookie => "Old Reddit session",
         PanelMode::OAuthClient | PanelMode::OAuthWaiting(_) => "Reddit OAuth",
         PanelMode::Redlib => "Redlib instance",
+        PanelMode::Pit { .. } => "pit.world groups",
     };
     let block = Block::default()
         .borders(Borders::ALL)
@@ -77,6 +78,7 @@ pub fn render(
         PanelMode::Add => vec![("↵", "Choose"), ("Esc", "Back")],
         PanelMode::OAuthClient => vec![("↵", "Open browser"), ("Tab", "Secret"), ("Esc", "Back")],
         PanelMode::OAuthWaiting(_) => vec![("↵", "Use pasted URL"), ("Esc", "Back")],
+        PanelMode::Pit { .. } => vec![("↵", "Token, or read-only"), ("Esc", "Back")],
         _ => vec![("↵", "Sign in"), ("Esc", "Back")],
     };
 
@@ -265,6 +267,11 @@ fn form(
             login.authorize_url
         ),
         PanelMode::Redlib => "Base URL of a Redlib instance you trust, e.g. https://safereddit.com".into(),
+        PanelMode::Pit { user_code: Some(code), uri } => format!(
+            "Sign in with CoinPay: open {} and enter {code}. This finishes by itself once you approve. Or paste a pn_ token from Settings, or press Enter with nothing typed to read without an account.",
+            uri.as_deref().unwrap_or("coinpayportal.com")
+        ),
+        PanelMode::Pit { .. } => "Asking CoinPay for a sign-in code… You can also paste a pn_ token from social.<name>.pit.world/settings, or press Enter with nothing typed to read without an account.".into(),
         _ => String::new(),
     };
     let help_h = 5u16.min(body.height.saturating_sub(5));
@@ -308,6 +315,7 @@ fn form(
         }
         PanelMode::OAuthWaiting(_) => field(frame, y, "Paste URL", &panel.input, true),
         PanelMode::Redlib => field(frame, y, "URL", &panel.input, true),
+        PanelMode::Pit { .. } => field(frame, y, "Token", &masked(&panel.input), true),
         _ => {}
     }
     y += 2;

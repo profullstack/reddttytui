@@ -150,6 +150,9 @@ impl PairedAccount {
                 refresh_token: Some(refresh_token.clone()),
                 ..base
             },
+            AccountKind::PitNews { .. } => bail!(
+                "pit.world groups accounts are not paired: the newsgroups have their own web app at social.<name>.pit.world."
+            ),
             AccountKind::Redlib { .. } => bail!(
                 "Redlib accounts cannot be paired: the web app reads the public archive, and a Redlib instance needs no sign-in. Pair an Old Reddit session or Reddit OAuth account."
             ),

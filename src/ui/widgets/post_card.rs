@@ -476,13 +476,16 @@ fn post_meta_line(post: &Post, theme: &Theme, settings: &Settings) -> Line<'stat
     let author = crate::utils::text::sanitize(&post.author);
     Line::from(vec![
         Span::styled(
-            format!("r/{}", crate::utils::text::sanitize(&post.subreddit)),
+            crate::utils::text::community(&crate::utils::text::sanitize(&post.subreddit)),
             Style::default()
                 .fg(theme.accent)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled("  •  ", Style::default().fg(theme.muted)),
-        Span::styled(format!("u/{author}"), Style::default().fg(theme.text_dim)),
+        Span::styled(
+            crate::utils::text::user(&author),
+            Style::default().fg(theme.text_dim),
+        ),
         Span::styled("  •  ", Style::default().fg(theme.muted)),
         Span::styled(time, Style::default().fg(theme.muted)),
     ])

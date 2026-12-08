@@ -503,10 +503,10 @@ pub fn clean_post_id(raw: &str) -> Result<String> {
     };
     let candidate = candidate.trim_start_matches("t3_");
     if candidate.is_empty()
-        || candidate.len() > 32
+        || candidate.len() > 80
         || !candidate
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '~'))
     {
         bail!("invalid post id `{raw}`");
     }

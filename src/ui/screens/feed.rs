@@ -556,7 +556,10 @@ fn render_right_panel(
     for name in SUGGESTED.iter().take(6) {
         lines.push(Line::from(vec![
             Span::styled("▸ ", Style::default().fg(theme.accent)),
-            Span::styled(format!("r/{name}"), Style::default().fg(theme.text_dim)),
+            Span::styled(
+                crate::utils::text::community(name),
+                Style::default().fg(theme.text_dim),
+            ),
         ]));
     }
 
