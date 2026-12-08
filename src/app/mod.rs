@@ -1,4 +1,5 @@
 pub mod accounts_panel;
+pub mod compose;
 pub mod context;
 pub mod feed;
 pub mod gallery;
@@ -141,6 +142,9 @@ pub struct App {
     pub hover: Option<HitTarget>,
     /// The open right-click menu, drawn above everything else.
     pub context_menu: Option<context::ContextMenu>,
+    /// A closed compose box with unsent text, restored when reopened on the
+    /// same target.
+    pub compose_draft: Option<compose::ComposeModal>,
     /// Saved accounts, shared with the CLI/MCP/API; loaded on first use.
     pub accounts: Option<crate::accounts::AccountStore>,
     /// The open Accounts panel.
@@ -284,6 +288,7 @@ impl App {
             last_click: None,
             hover: None,
             context_menu: None,
+            compose_draft: None,
             accounts: None,
             accounts_panel: None,
             account_label: None,
@@ -2611,6 +2616,10 @@ impl App {
     }
 
     fn handle_modal_key(&mut self, key: KeyEvent) {
+        if matches!(self.modal, Some(Modal::Compose(_))) {
+            self.compose_key(key);
+            return;
+        }
         let Some(modal) = self.modal.clone() else {
             return;
         };
@@ -2759,6 +2768,7 @@ impl App {
         }
 
         match modal {
+            Modal::Compose(_) => {}
             Modal::Help(mut help) => {
                 let width = self.size.width;
                 let height = self.size.height;
@@ -3585,6 +3595,8 @@ impl App {
             KeyCode::Left => self.focus_left(),
             KeyCode::Right => self.open_post(),
             KeyCode::Backspace => self.back(),
+            KeyCode::Char('c') => self.open_compose(),
+            KeyCode::Char('P') => self.open_new_post(),
             KeyCode::Char('f') => self.toggle_favorite(),
             KeyCode::Char('b') => self.toggle_bookmark_current(),
             KeyCode::Char('B') => self.open_bookmarks(),
@@ -3688,9 +3700,9 @@ impl App {
             KeyCode::Char('v') | KeyCode::Enter if self.focus == Focus::PostBody => {
                 self.open_gallery()
             }
-            KeyCode::Enter | KeyCode::Char('c') if self.focus == Focus::Comments => {
-                self.toggle_comment()
-            }
+            KeyCode::Enter if self.focus == Focus::Comments => self.toggle_comment(),
+            KeyCode::Char('c') => self.open_compose(),
+            KeyCode::Char('P') => self.open_new_post(),
             KeyCode::Char('v') => self.open_gallery(),
             KeyCode::Char('o') => self.open_url(),
             KeyCode::Char('x') => self.reveal_current(),
@@ -3785,6 +3797,378 @@ impl App {
         } else if let Some(p) = self.current_post_mut() {
             p.body_page(down);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Compose (reply / new post)
+    // ------------------------------------------------------------------
+
+    /// `c`: reply to the selected comment, comment on the open post, or (in
+    /// a feed) write a new post.
+    pub fn open_compose(&mut self) {
+        let target = match (self.nav.last(), self.focus) {
+            (Some(View::Post(view)), focus) => {
+                let row = view.rows.get(view.selected).filter(|row| {
+                    focus == Focus::Comments
+                        && !row.is_more
+                        && !row.deleted
+                        && !row.removed
+                        && !row.id.is_empty()
+                });
+                Some(match row {
+                    Some(row) => (
+                        view.id,
+                        format!("t1_{}", row.id),
+                        format!("u/{}", row.author),
+                        row.body_lines.first().cloned().unwrap_or_default(),
+                    ),
+                    None => (
+                        view.id,
+                        format!("t3_{}", view.post.id),
+                        "the post".to_string(),
+                        view.post.title.clone(),
+                    ),
+                })
+            }
+            _ => None,
+        };
+        let Some((view, parent, replying_to, quote)) = target else {
+            self.open_new_post();
+            return;
+        };
+        let id = parent.split_once('_').map(|(_, id)| id).unwrap_or_default();
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            self.notify(
+                NoticeKind::Warning,
+                "This source did not give that comment a Reddit id, so it cannot be replied to here.",
+            );
+            return;
+        }
+        if !self.ensure_can_write() {
+            return;
+        }
+        let modal = match self.compose_draft.take() {
+            Some(draft)
+                if matches!(&draft.target,
+                    compose::ComposeTarget::Comment { parent: p, .. } if *p == parent) =>
+            {
+                draft
+            }
+            other => {
+                self.compose_draft = other;
+                compose::ComposeModal::reply(view, parent, replying_to, quote)
+            }
+        };
+        self.modal = Some(Modal::Compose(modal));
+        self.dirty = true;
+    }
+
+    /// Write a new post, in the current subreddit when there is one.
+    pub fn open_new_post(&mut self) {
+        if !self.ensure_can_write() {
+            return;
+        }
+        let subreddit = match self.nav.last() {
+            Some(View::Feed(feed)) => match &feed.spec {
+                FeedSpec::Subreddit(name) => Some(name.clone()),
+                _ => None,
+            },
+            Some(View::Post(view)) => Some(view.post.subreddit.clone()),
+            _ => None,
+        };
+        let modal = match self.compose_draft.take() {
+            Some(draft) if draft.is_post() => draft,
+            other => {
+                self.compose_draft = other;
+                compose::ComposeModal::new_post(subreddit.as_deref())
+            }
+        };
+        self.modal = Some(Modal::Compose(modal));
+        self.dirty = true;
+    }
+
+    fn ensure_can_write(&mut self) -> bool {
+        if self.provider.can_write() {
+            return true;
+        }
+        self.notify(
+            NoticeKind::Warning,
+            "Posting and replying need a signed-in Reddit account. Press L to add one.",
+        );
+        false
+    }
+
+    /// Close the compose box, keeping unsent text as a draft.
+    fn close_compose(&mut self) {
+        if let Some(Modal::Compose(mut modal)) = self.modal.take()
+            && modal.has_content()
+        {
+            modal.sending = None;
+            modal.error = None;
+            self.compose_draft = Some(modal);
+            self.notify(NoticeKind::Info, "Draft kept. Press c to pick it up again.");
+        }
+        self.dirty = true;
+    }
+
+    /// A click on compose field `index` (in `fields()` order).
+    fn compose_click(&mut self, index: usize) {
+        let Some(Modal::Compose(modal)) = &mut self.modal else {
+            return;
+        };
+        let Some(field) = modal.fields().get(index).copied() else {
+            return;
+        };
+        modal.field = field;
+        match field {
+            compose::ComposeField::Kind => modal.link = !modal.link,
+            compose::ComposeField::Send | compose::ComposeField::Cancel => self.compose_activate(),
+            _ => {}
+        }
+        self.dirty = true;
+    }
+
+    /// Enter / Space on Send or Cancel.
+    fn compose_activate(&mut self) {
+        let field = match &self.modal {
+            Some(Modal::Compose(modal)) => modal.field,
+            _ => return,
+        };
+        match field {
+            compose::ComposeField::Send => self.send_compose(),
+            compose::ComposeField::Cancel => self.close_compose(),
+            _ => {}
+        }
+    }
+
+    fn compose_key(&mut self, key: KeyEvent) {
+        use compose::ComposeField as F;
+        self.dirty = true;
+        let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl && matches!(key.code, KeyCode::Char('s') | KeyCode::Enter) {
+            self.send_compose();
+            return;
+        }
+        if key.code == KeyCode::Esc {
+            self.close_compose();
+            return;
+        }
+        let mut activate = false;
+        {
+            let Some(Modal::Compose(modal)) = &mut self.modal else {
+                return;
+            };
+            if modal.sending.is_some() {
+                return;
+            }
+            modal.error = None;
+            match key.code {
+                KeyCode::Tab => modal.focus_next(true),
+                KeyCode::BackTab => modal.focus_next(false),
+                _ if modal.in_text_area() => {
+                    let post = modal.is_post();
+                    let body = &mut modal.body;
+                    match key.code {
+                        KeyCode::Char(c) if !ctrl => body.insert(c),
+                        KeyCode::Enter => body.insert('\n'),
+                        KeyCode::Backspace => body.backspace(),
+                        KeyCode::Delete => body.delete(),
+                        KeyCode::Left => body.left(),
+                        KeyCode::Right => body.right(),
+                        KeyCode::Home => body.home(),
+                        KeyCode::End => body.end(),
+                        // A reply has nothing above the editor.
+                        KeyCode::Up if body.on_first_line() && post => modal.focus_next(false),
+                        KeyCode::Up => body.up(),
+                        KeyCode::Down if body.on_last_line() => modal.focus_next(true),
+                        KeyCode::Down => body.down(),
+                        _ => {}
+                    }
+                }
+                _ => match modal.field {
+                    F::Subreddit | F::Title | F::Body => {
+                        let first = modal.field == F::Subreddit;
+                        if let Some(line) = modal.line_mut() {
+                            match key.code {
+                                KeyCode::Char(c) if !ctrl => line.insert(c),
+                                KeyCode::Backspace => line.backspace(),
+                                KeyCode::Delete => line.delete(),
+                                KeyCode::Left => line.left(),
+                                KeyCode::Right => line.right(),
+                                KeyCode::Home => line.home(),
+                                KeyCode::End => line.end(),
+                                KeyCode::Up if !first => modal.focus_next(false),
+                                KeyCode::Down | KeyCode::Enter => modal.focus_next(true),
+                                _ => {}
+                            }
+                        }
+                    }
+                    F::Kind => match key.code {
+                        KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') => {
+                            modal.link = !modal.link
+                        }
+                        KeyCode::Up => modal.focus_next(false),
+                        KeyCode::Down | KeyCode::Enter => modal.focus_next(true),
+                        _ => {}
+                    },
+                    F::Send | F::Cancel => match key.code {
+                        KeyCode::Left | KeyCode::Right => {
+                            modal.field = if modal.field == F::Send {
+                                F::Cancel
+                            } else {
+                                F::Send
+                            }
+                        }
+                        KeyCode::Up => modal.field = F::Body,
+                        KeyCode::Enter | KeyCode::Char(' ') => activate = true,
+                        _ => {}
+                    },
+                },
+            }
+        }
+        if activate {
+            self.compose_activate();
+        }
+    }
+
+    fn send_compose(&mut self) {
+        let Some(Modal::Compose(modal)) = &self.modal else {
+            return;
+        };
+        if modal.sending.is_some() {
+            return;
+        }
+        let provider = self.provider.clone();
+        let tx = self.tx.clone();
+        if modal.is_post() {
+            let post = match modal.new_post_request() {
+                Ok(post) => post,
+                Err((field, message)) => return self.compose_error(field, message),
+            };
+            let request = self.begin_request();
+            if let Some(Modal::Compose(modal)) = &mut self.modal {
+                modal.sending = Some(request);
+            }
+            spawn_guarded(async move {
+                let result = provider.submit_post(&post).await;
+                let _ = tx.send(AppEvent::PostSubmitted {
+                    request,
+                    subreddit: post.subreddit.clone(),
+                    result,
+                });
+            });
+        } else {
+            let compose::ComposeTarget::Comment { view, .. } = modal.target else {
+                return;
+            };
+            let (parent, text) = match modal.comment_request() {
+                Ok(request) => request,
+                Err((field, message)) => return self.compose_error(field, message),
+            };
+            let request = self.begin_request();
+            if let Some(Modal::Compose(modal)) = &mut self.modal {
+                modal.sending = Some(request);
+            }
+            spawn_guarded(async move {
+                let result = provider.submit_comment(&parent, &text).await;
+                let _ = tx.send(AppEvent::CommentSubmitted {
+                    view,
+                    request,
+                    result,
+                });
+            });
+        }
+        self.dirty = true;
+    }
+
+    fn compose_error(&mut self, field: compose::ComposeField, message: String) {
+        if let Some(Modal::Compose(modal)) = &mut self.modal {
+            modal.field = field;
+            modal.error = Some(message);
+            modal.sending = None;
+        }
+        self.dirty = true;
+    }
+
+    /// Whether the open compose box is waiting on `request`.
+    fn compose_waiting_on(&self, request: u64) -> bool {
+        matches!(&self.modal, Some(Modal::Compose(m)) if m.sending == Some(request))
+    }
+
+    fn handle_comment_submitted(
+        &mut self,
+        view: ViewId,
+        request: u64,
+        result: Result<Comment, ProviderError>,
+    ) {
+        let waiting = self.compose_waiting_on(request);
+        match result {
+            Ok(_) => {
+                if waiting {
+                    self.modal = None;
+                }
+                self.compose_draft = None;
+                let demo = self.provider.is_demo();
+                self.notify(
+                    NoticeKind::Success,
+                    if demo {
+                        "Reply posted (demo: nothing was sent to Reddit)."
+                    } else {
+                        "Reply posted."
+                    },
+                );
+                if !demo && self.post_mut(view).is_some() {
+                    self.request_comments(view);
+                }
+            }
+            Err(error) => {
+                let message = error.to_string();
+                if waiting {
+                    self.compose_error(compose::ComposeField::Body, message);
+                } else {
+                    self.notify(NoticeKind::Error, format!("Reply failed: {message}"));
+                }
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn handle_post_submitted(
+        &mut self,
+        request: u64,
+        subreddit: String,
+        result: Result<crate::providers::SubmittedPost, ProviderError>,
+    ) {
+        let waiting = self.compose_waiting_on(request);
+        match result {
+            Ok(post) => {
+                if waiting {
+                    self.modal = None;
+                }
+                self.compose_draft = None;
+                if self.provider.is_demo() {
+                    self.notify(
+                        NoticeKind::Success,
+                        format!("Posted to r/{subreddit} (demo: nothing was sent to Reddit)."),
+                    );
+                } else {
+                    self.notify(
+                        NoticeKind::Success,
+                        format!("Posted to r/{subreddit}: {}", post.url),
+                    );
+                    self.open_feed(FeedSpec::Subreddit(subreddit), Some(FeedSort::New), true);
+                }
+            }
+            Err(error) => {
+                let message = error.to_string();
+                if waiting {
+                    self.compose_error(compose::ComposeField::Send, message);
+                } else {
+                    self.notify(NoticeKind::Error, format!("Post failed: {message}"));
+                }
+            }
+        }
+        self.dirty = true;
     }
 
     /// `←` in the comment tree: collapse an open thread, else climb to the
@@ -4796,7 +5180,21 @@ impl App {
                 self.focus = Focus::Comments;
                 context::ContextMenu::for_comment(x, y, "comment")
             }
-            _ => context::ContextMenu::general(x, y),
+            _ => {
+                let mut menu = context::ContextMenu::general(x, y);
+                if matches!(self.nav.last(), Some(View::Post(_))) {
+                    menu.items.insert(
+                        0,
+                        context::ContextItem::new(
+                            "chat",
+                            "Comment on post",
+                            "c",
+                            KeyCode::Char('c'),
+                        ),
+                    );
+                }
+                menu
+            }
         };
         self.context_menu = Some(menu);
     }
@@ -4960,6 +5358,12 @@ impl App {
 
     fn handle_modal_click(&mut self, target: Option<HitTarget>) {
         match target {
+            None | Some(HitTarget::ModalClose) if matches!(self.modal, Some(Modal::Compose(_))) => {
+                self.close_compose();
+            }
+            Some(HitTarget::ModalItem(index)) if matches!(self.modal, Some(Modal::Compose(_))) => {
+                self.compose_click(index);
+            }
             None | Some(HitTarget::ModalClose) => {
                 if let Some(Modal::ThemePicker(picker)) = &self.modal {
                     self.apply_theme_preview(picker.original);
@@ -5054,6 +5458,9 @@ impl App {
                 {
                     m.toggle_scope();
                 }
+            }
+            Some(HitTarget::ModalSubmit) if matches!(self.modal, Some(Modal::Compose(_))) => {
+                self.send_compose()
             }
             Some(HitTarget::ModalSubmit) => self.submit_text_modal(),
             _ => {}
@@ -5210,6 +5617,9 @@ impl App {
                     self.dirty = true;
                 } else if let Some(Modal::Text(modal)) = &mut self.modal {
                     modal.paste(&text);
+                } else if let Some(Modal::Compose(modal)) = &mut self.modal {
+                    modal.paste(&text);
+                    self.dirty = true;
                 }
             }
             AppEvent::Tick => {
@@ -5265,6 +5675,16 @@ impl App {
             AppEvent::ProbeFinished { request, result } => {
                 self.handle_probe_finished(request, result);
             }
+            AppEvent::CommentSubmitted {
+                view,
+                request,
+                result,
+            } => self.handle_comment_submitted(view, request, result),
+            AppEvent::PostSubmitted {
+                request,
+                subreddit,
+                result,
+            } => self.handle_post_submitted(request, subreddit, result),
             AppEvent::SwitchProbeFinished { request, result } => {
                 self.handle_switch_probe_finished(request, result);
             }

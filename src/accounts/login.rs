@@ -22,7 +22,7 @@ use crate::config::Settings;
 use crate::providers::html::client::{cookie_header, normalize_cookie};
 
 pub const DEFAULT_REDIRECT_URI: &str = "http://127.0.0.1:65010/reddit_callback";
-pub const SCOPES: &str = "identity read mysubreddits history";
+pub const SCOPES: &str = "identity read mysubreddits history submit";
 const AUTHORIZE_URL: &str = "https://www.reddit.com/api/v1/authorize";
 const TOKEN_URL: &str = "https://www.reddit.com/api/v1/access_token";
 const API_BASE: &str = "https://oauth.reddit.com";

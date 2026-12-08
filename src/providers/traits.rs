@@ -125,6 +125,42 @@ pub trait ContentProvider: Send + Sync {
             "loading additional comment branches".into(),
         ))
     }
+
+    /// Whether this source can post and comment as a signed-in user.
+    fn can_write(&self) -> bool {
+        false
+    }
+
+    /// Reply to a post (`parent` = `t3_<id>`) or a comment (`t1_<id>`) with
+    /// Markdown `text`. Returns the new comment.
+    async fn submit_comment(&self, _parent: &str, _text: &str) -> Result<Comment, ProviderError> {
+        Err(ProviderError::Unsupported(
+            "commenting (sign in with a Reddit account)".into(),
+        ))
+    }
+
+    /// Create a post. Returns the new post's id (without `t3_`) and URL.
+    async fn submit_post(&self, _post: &NewPost) -> Result<SubmittedPost, ProviderError> {
+        Err(ProviderError::Unsupported(
+            "posting (sign in with a Reddit account)".into(),
+        ))
+    }
+}
+
+/// A post to create.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewPost {
+    pub subreddit: String,
+    pub title: String,
+    /// `Some(url)` makes a link post; otherwise `body` is the self text.
+    pub url: Option<String>,
+    pub body: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubmittedPost {
+    pub id: String,
+    pub url: String,
 }
 
 #[cfg(test)]

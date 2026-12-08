@@ -245,7 +245,7 @@ Security properties:
   explicit authentication error. There is no infinite retry loop.
 - `reddttytui login oauth` implements the authorization-code flow for an
   already-approved app (`duration=permanent`, scopes
-  `identity read mysubreddits history`). A loopback listener catches the
+  `identity read mysubreddits history submit`; `submit` lets the app post and comment). A loopback listener catches the
   redirect (default `http://127.0.0.1:65010/reddit_callback`); over SSH the
   user pastes the redirected URL or the code. The `state` value is checked.
   Installed apps have no secret and authenticate with an empty one. The refresh

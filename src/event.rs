@@ -70,4 +70,16 @@ pub enum AppEvent {
     AccountLoggedIn {
         result: Result<crate::accounts::Account, String>,
     },
+    /// A reply sent from the compose box was accepted (or refused).
+    CommentSubmitted {
+        view: ViewId,
+        request: u64,
+        result: Result<Comment, ProviderError>,
+    },
+    /// A new post sent from the compose box was accepted (or refused).
+    PostSubmitted {
+        request: u64,
+        subreddit: String,
+        result: Result<crate::providers::SubmittedPost, ProviderError>,
+    },
 }

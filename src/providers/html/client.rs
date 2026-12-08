@@ -292,6 +292,77 @@ pub struct FetchedPage {
     pub body: String,
 }
 
+impl HtmlClient {
+    /// A same-origin JSON request with the session cookie: `GET` when `form`
+    /// is `None`, else a form `POST`. Only for a signed-in session.
+    pub async fn session_json(
+        &self,
+        path: &str,
+        form: Option<&[(&str, String)]>,
+        modhash: Option<&str>,
+    ) -> Result<serde_json::Value, ProviderError> {
+        self.ensure_allowed()?;
+        let Some(cookie) = &self.cookie else {
+            return Err(ProviderError::LoginRequired(
+                "posting and commenting need a signed-in session account (press L).".into(),
+            ));
+        };
+        let url = self
+            .base
+            .join(path)
+            .map_err(|e| ProviderError::InvalidInput(e.to_string()))?;
+        if !self.same_origin(&url) {
+            return Err(ProviderError::InvalidInput(
+                "refusing to send to a URL outside the configured source origin".into(),
+            ));
+        }
+        let origin = self.base.origin().ascii_serialization();
+        let mut request = match form {
+            // Cookie-authenticated writes are CSRF-checked: send the same
+            // Origin/Referer a browser on this site would.
+            Some(form) => self
+                .http
+                .post(url)
+                .form(form)
+                .header("Origin", origin.clone())
+                .header("Referer", format!("{origin}/")),
+            None => self.http.get(url),
+        }
+        .header(ACCEPT, "application/json")
+        .header(COOKIE, cookie.clone());
+        if let Some(modhash) = modhash {
+            request = request.header("X-Modhash", modhash);
+        }
+        let response = request.send().await.map_err(map_reqwest_error)?;
+        let status = response.status();
+        let bytes = read_bounded(response, MAX_HTML_BYTES).await?;
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        if !status.is_success() {
+            return Err(match status.as_u16() {
+                401 => ProviderError::LoginRequired(
+                    "the source rejected the saved session cookie. Log in again with `reddttytui login session`.".into(),
+                ),
+                403 => ProviderError::Forbidden(format!(
+                    "Reddit refused {path} for this session ({}). A fresh `reddit_session` cookie may help: `reddttytui login session`.",
+                    super::parser::plain_text(&body, 160)
+                )),
+                429 => ProviderError::RateLimited { retry_after: None },
+                code => ProviderError::from_status(
+                    code,
+                    &super::parser::plain_text(&body, 240),
+                    None,
+                ),
+            });
+        }
+        serde_json::from_str(&body).map_err(|_| {
+            ProviderError::Parse(format!(
+                "expected JSON from {path}, got: {}",
+                super::parser::plain_text(&body, 120)
+            ))
+        })
+    }
+}
+
 /// Read a response body chunk-by-chunk and abort as soon as `limit` is
 /// exceeded. Checking `Content-Length` alone is not enough: a chunked response
 /// can omit it and still stream an unbounded amount of data.

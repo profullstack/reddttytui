@@ -191,6 +191,30 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Reply to a post or comment as the signed-in account.
+    Reply {
+        /// A post id (`abc`, `t3_abc`) or a comment (`t1_xyz`).
+        id: String,
+        /// The reply (Markdown). Omit or pass `-` to read it from stdin.
+        text: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a post as the signed-in account.
+    Submit {
+        /// r/rust or rust.
+        #[arg(value_name = "SUBREDDIT")]
+        sub: String,
+        title: String,
+        /// Make a link post to this URL.
+        #[arg(long, conflicts_with = "text")]
+        url: Option<String>,
+        /// Self text (Markdown). Pass `-` to read it from stdin.
+        #[arg(long)]
+        text: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Search posts (all of Reddit or one subreddit).
     Search {
         #[arg(required = true, num_args = 1..)]

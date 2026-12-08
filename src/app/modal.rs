@@ -826,6 +826,7 @@ pub enum Modal {
     Appearance(AppearanceModal),
     CommandPalette(CommandPaletteModal),
     Recovery(RecoveryModal),
+    Compose(crate::app::compose::ComposeModal),
 }
 
 impl Modal {
@@ -838,6 +839,10 @@ impl Modal {
             },
             Self::Range(_) => "Top time range",
             Self::Text(modal) => &modal.title,
+            Self::Compose(modal) => match modal.target {
+                crate::app::compose::ComposeTarget::Post => "New post",
+                crate::app::compose::ComposeTarget::Comment { .. } => "Reply",
+            },
             Self::Confirm(modal) => &modal.title,
             Self::Settings(_) => "Settings",
             Self::ConfigPicker(_) => "Choose content source",
