@@ -799,3 +799,120 @@ async fn writes_without_a_refresh_token_ask_for_sign_in_and_send_nothing() {
     );
     assert!(server.full_requests.lock().unwrap().is_empty());
 }
+
+fn pit_provider(
+    server: &MockServer,
+    token: Option<&str>,
+) -> reddttytui::providers::pitnews::PitNewsProvider {
+    let mut config =
+        reddttytui::providers::pitnews::PitNewsConfig::new(token.map(str::to_string), None);
+    config.host_template = format!("{}/n/{{name}}", server.base);
+    reddttytui::providers::pitnews::PitNewsProvider::new(config).unwrap()
+}
+
+#[tokio::test]
+async fn pit_groups_read_threads_and_post_replies_with_the_bearer_token() {
+    let server = spawn_server(|method, path, _| {
+        if path.starts_with("/n/comp.os/api/v1/meta") {
+            return Reply::json(r#"{"names":["comp.os","sci.math"]}"#);
+        }
+        if method == "GET" && path.starts_with("/n/comp.os/api/v1/groups/comp.os.misc/threads") {
+            return Reply::json(
+                r#"{"group":"comp.os.misc","threads":[{"id":3,"thread":3,"parent":null,"group":"comp.os.misc","from":"ann","subject":"Hello","date":"2026-12-07T08:00:00Z","replies":1,"last":"2026-12-07T09:00:00Z","deleted":false,"url":"https://social.comp.os.pit.world/t/3"}]}"#,
+            );
+        }
+        if method == "GET" && path.starts_with("/n/comp.os/api/v1/threads/3") {
+            return Reply::json(
+                r#"{"thread":3,"group":"comp.os.misc","posts":[{"id":3,"thread":3,"parent":null,"group":"comp.os.misc","from":"ann","subject":"Hello","date":"2026-12-07T08:00:00Z","body":"root","deleted":false},{"id":4,"thread":3,"parent":3,"group":"comp.os.misc","from":"bob","subject":"Re: Hello","date":"2026-12-07T09:00:00Z","body":"hi ann","deleted":false}]}"#,
+            );
+        }
+        if method == "POST" && path.starts_with("/n/comp.os/api/v1/threads/3/replies") {
+            return Reply::json(
+                r#"{"id":5,"thread":3,"parent":4,"group":"comp.os.misc","from":"me","subject":"Re: Hello","date":"2026-12-07T10:00:00Z","body":"thanks","deleted":false}"#,
+            );
+        }
+        if method == "POST" && path.starts_with("/n/comp.os/api/v1/groups/comp.os.misc/threads") {
+            return Reply::json(
+                r#"{"id":9,"thread":9,"parent":null,"group":"comp.os.misc","from":"me","subject":"New","date":"2026-12-07T10:00:00Z","body":"b","deleted":false,"url":"https://social.comp.os.pit.world/t/9"}"#,
+            );
+        }
+        Reply::status(404)
+    });
+
+    // Reads need no token.
+    let reader = pit_provider(&server, None);
+    assert!(!reader.can_write());
+    let page = reader
+        .get_feed(FeedRequest::first(
+            FeedSpec::Subreddit("comp.os.misc".into()),
+            FeedSort::New,
+            TopRange::All,
+            25,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(page.posts[0].id, "comp.os~3");
+    assert_eq!(page.posts[0].title, "Hello");
+    let comments = reader
+        .get_comments("comp.os~3", CommentSort::Best)
+        .await
+        .unwrap();
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0].id, "comp.os~3~4");
+    let error = reader
+        .submit_comment("t1_comp.os~3~4", "x")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, ProviderError::LoginRequired(_)),
+        "{error:?}"
+    );
+
+    // Writes send the pn_ token and the parent post.
+    let writer = pit_provider(&server, Some("pn_test"));
+    assert!(writer.can_write());
+    let reply = writer
+        .submit_comment("t1_comp.os~3~4", "thanks")
+        .await
+        .unwrap();
+    assert_eq!(reply.id, "comp.os~3~5");
+    let created = writer
+        .submit_post(&reddttytui::providers::NewPost {
+            subreddit: "comp.os.misc".into(),
+            title: "New".into(),
+            url: None,
+            body: "b".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(created.id, "comp.os~9");
+
+    let requests = server.full_requests.lock().unwrap();
+    let replies = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.path.contains("/replies"))
+        .expect("reply request");
+    assert_eq!(replies.header("authorization"), Some("Bearer pn_test"));
+    assert!(replies.body.contains(r#""parent":4"#), "{}", replies.body);
+    assert!(
+        replies.body.contains(r#""body":"thanks""#),
+        "{}",
+        replies.body
+    );
+    let thread = requests
+        .iter()
+        .find(|r| r.method == "POST" && r.path.ends_with("/groups/comp.os.misc/threads"))
+        .expect("new thread request");
+    assert!(
+        thread.body.contains(r#""subject":"New""#),
+        "{}",
+        thread.body
+    );
+    assert!(
+        requests
+            .iter()
+            .take(3)
+            .all(|r| r.header("authorization").is_none()),
+        "reads without a token send no Authorization"
+    );
+}

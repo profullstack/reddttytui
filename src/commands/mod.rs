@@ -61,7 +61,9 @@ pub fn build_service(cli: &Cli, settings: Settings) -> Result<Service> {
     } else {
         cli.account.as_deref()
     };
-    Service::new(settings, store, pinned, cli.demo)
+    let service = Service::new(settings, store, pinned, cli.demo)?;
+    crate::utils::text::set_plain_names(service.provider().plain_names());
+    Ok(service)
 }
 
 async fn run(cli: &Cli, command: &Command) -> Result<()> {
@@ -123,7 +125,7 @@ async fn run(cli: &Cli, command: &Command) -> Result<()> {
                 println!("No subscriptions (is a signed-in account active? `reddttytui accounts`)");
             } else {
                 for name in &subs {
-                    println!("r/{name}");
+                    println!("{}", crate::utils::text::community(name));
                 }
                 eprintln!(
                     "{} subscriptions · {}",
@@ -480,6 +482,24 @@ async fn login_command(
             login::session_login(&cookie, &settings).await?
         }
         LoginMethod::Redlib { instance } => Account::redlib(instance)?,
+        LoginMethod::Pit { token, anonymous } => {
+            use crate::accounts::pit_login;
+            if *anonymous {
+                pit_login::anonymous()
+            } else if let Some(token) = token {
+                pit_login::token_login(token).await?
+            } else if let Some(token) = pit_login::pitnews_cli_token() {
+                eprintln!("Using the token `pitnews login` saved.");
+                pit_login::token_login(&token).await?
+            } else {
+                let device = pit_login::device_start().await?;
+                eprintln!(
+                    "\nSign in with CoinPay:\n\n  1. Open  {}\n  2. Enter {}\n\nWaiting…",
+                    device.verification_uri, device.user_code
+                );
+                pit_login::device_finish(device).await?
+            }
+        }
         LoginMethod::Demo => Account::demo(),
     };
     let store = AccountStore::load_default()?;
@@ -596,16 +616,16 @@ fn print_feed(page: &FeedOut, json: bool) -> Result<()> {
     }
     for post in &page.posts {
         println!(
-            "{:>6} ↑ {:>5} 💬  r/{}  {}",
+            "{:>6} ↑ {:>5} 💬  {}  {}",
             format_count(post.score),
             format_count(post.num_comments as i64),
-            sanitize(&post.subreddit),
+            crate::utils::text::community(&sanitize(&post.subreddit)),
             sanitize(&post.title)
         );
         println!(
-            "                 {} · u/{} · {} · {}",
+            "                 {} · {} · {} · {}",
             post.id,
-            sanitize(&post.author),
+            crate::utils::text::user(&sanitize(&post.author)),
             relative_now(post.created_utc),
             post.content.kind_label()
         );
@@ -629,9 +649,9 @@ fn post_url(post: &Post) -> Option<String> {
 fn print_post(post: &Post) {
     println!("{}", sanitize(&post.title));
     println!(
-        "r/{} · u/{} · {} · {} points · {} comments · {}",
-        sanitize(&post.subreddit),
-        sanitize(&post.author),
+        "{} · {} · {} · {} points · {} comments · {}",
+        crate::utils::text::community(&sanitize(&post.subreddit)),
+        crate::utils::text::user(&sanitize(&post.author)),
         relative_now(post.created_utc),
         format_count(post.score),
         post.num_comments,
@@ -655,8 +675,8 @@ fn render_comment(comment: &Comment, depth: usize, out: &mut String) {
         return;
     }
     out.push_str(&format!(
-        "{pad}u/{} · {} points · {}\n",
-        sanitize(&comment.author),
+        "{pad}{} · {} points · {}\n",
+        crate::utils::text::user(&sanitize(&comment.author)),
         format_count(comment.score),
         relative_now(comment.created_utc)
     ));

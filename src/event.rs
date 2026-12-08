@@ -70,6 +70,10 @@ pub enum AppEvent {
     AccountLoggedIn {
         result: Result<crate::accounts::Account, String>,
     },
+    /// pit.world groups sign-in: the CoinPay code to show (user code, URL).
+    PitDeviceCode {
+        result: Result<(String, String), String>,
+    },
     /// A reply sent from the compose box was accepted (or refused).
     CommentSubmitted {
         view: ViewId,

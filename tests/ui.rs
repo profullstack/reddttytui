@@ -1724,7 +1724,8 @@ async fn accounts_panel_adds_switches_and_removes_by_mouse() {
         text.contains("Old Reddit session") && text.contains("Reddit OAuth"),
         "{text}"
     );
-    click(&mut app, |t| matches!(t, HitTarget::PanelRow(3)));
+    // Demo is the last add choice (after pit.world groups).
+    click(&mut app, |t| matches!(t, HitTarget::PanelRow(4)));
     assert!(
         app.accounts_panel.is_none(),
         "adding demo should close the panel"

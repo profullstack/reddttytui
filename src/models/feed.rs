@@ -152,7 +152,7 @@ impl SearchScope {
     pub fn label(&self) -> String {
         match self {
             Self::All => "All Reddit".to_string(),
-            Self::Subreddit(name) => format!("r/{name}"),
+            Self::Subreddit(name) => crate::utils::text::community(name),
         }
     }
 
@@ -178,7 +178,7 @@ impl FeedSpec {
         match self {
             Self::Home => "Home".to_string(),
             Self::Popular => "Popular".to_string(),
-            Self::Subreddit(name) => format!("r/{name}"),
+            Self::Subreddit(name) => crate::utils::text::community(name),
             Self::Search { query, .. } => {
                 if query.is_empty() {
                     "Search".to_string()
@@ -193,7 +193,7 @@ impl FeedSpec {
         match self {
             Self::Home => "Home".to_string(),
             Self::Popular => "Popular".to_string(),
-            Self::Subreddit(name) => format!("r/{name}"),
+            Self::Subreddit(name) => crate::utils::text::community(name),
             Self::Search { query, .. } => format!("⌕ {query}"),
         }
     }

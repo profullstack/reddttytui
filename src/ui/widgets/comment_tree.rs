@@ -69,7 +69,7 @@ pub fn render(
             )
         } else {
             (
-                "No comments yet.\nBe the first to reply on Reddit.".to_string(),
+                "No comments yet.\nBe the first to reply: press c.".to_string(),
                 Style::default().fg(theme.muted),
             )
         };
@@ -179,7 +179,10 @@ pub fn render(
                     })
                     .add_modifier(Modifier::BOLD)
             };
-            header_spans.push(Span::styled(format!("u/{}", row.author), author_style));
+            header_spans.push(Span::styled(
+                crate::utils::text::user(&row.author),
+                author_style,
+            ));
             if read_comments.contains(&row.id) {
                 header_spans.push(Span::styled(" ✓", Style::default().fg(theme.success)));
             }

@@ -49,7 +49,7 @@ pub fn render_compose(
             y += 2;
         }
         ComposeTarget::Post => {
-            let sub = format!("r/{}", modal.subreddit.value);
+            let sub = crate::utils::text::community(&modal.subreddit.value);
             line_field(
                 frame,
                 inner,

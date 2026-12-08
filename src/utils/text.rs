@@ -197,10 +197,18 @@ pub fn normalize_subreddit(input: &str) -> Option<String> {
     let value = value.trim_matches('/');
     let value = value.strip_suffix(".json").unwrap_or(value);
 
-    if !(2..=21).contains(&value.len()) {
+    // Reddit names are 2-21 of [A-Za-z0-9_]; pit.world group names add
+    // dots and hyphens (`comp.os.misc`) and run longer.
+    if !(2..=64).contains(&value.len()) {
         return None;
     }
-    if !value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if !value
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        || value.starts_with('.')
+        || value.ends_with('.')
+        || value.contains("..")
+    {
         return None;
     }
     Some(value.to_ascii_lowercase())
@@ -296,6 +304,31 @@ pub fn pad_center(s: &str, cells: u16) -> String {
     let left = (cells as usize - w) / 2;
     let right = cells as usize - w - left;
     format!("{}{}{}", " ".repeat(left), s, " ".repeat(right))
+}
+
+static PLAIN_NAMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Show communities and people without Reddit's `r/` / `u/` (newsgroups).
+pub fn set_plain_names(on: bool) {
+    PLAIN_NAMES.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `r/rust` on Reddit, `comp.os.misc` for newsgroups.
+pub fn community(name: &str) -> String {
+    if PLAIN_NAMES.load(std::sync::atomic::Ordering::Relaxed) {
+        name.to_string()
+    } else {
+        format!("r/{name}")
+    }
+}
+
+/// `u/spez` on Reddit, a bare handle for newsgroups.
+pub fn user(name: &str) -> String {
+    if PLAIN_NAMES.load(std::sync::atomic::Ordering::Relaxed) {
+        name.to_string()
+    } else {
+        format!("u/{name}")
+    }
 }
 
 #[cfg(test)]

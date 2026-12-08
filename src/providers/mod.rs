@@ -1,6 +1,7 @@
 pub mod arctic;
 pub mod demo;
 pub mod html;
+pub mod pitnews;
 pub mod reddit;
 pub mod traits;
 

@@ -33,7 +33,7 @@ impl Subreddit {
     }
 
     pub fn display_name(&self) -> String {
-        format!("r/{}", self.name)
+        crate::utils::text::community(&self.name)
     }
 }
 

@@ -1076,7 +1076,10 @@ fn render_info(
     for name in crate::app::sidebar::SUGGESTED.iter().take(6) {
         lines.push(Line::from(vec![
             Span::styled("▸ ", Style::default().fg(theme.accent)),
-            Span::styled(format!("r/{name}"), Style::default().fg(theme.text_dim)),
+            Span::styled(
+                crate::utils::text::community(name),
+                Style::default().fg(theme.text_dim),
+            ),
         ]));
     }
     if !info.actions.is_empty() {
@@ -1643,7 +1646,7 @@ fn render_text(
             if text.scope == SearchScopeChoice::Current {
                 text.current_subreddit
                     .as_ref()
-                    .map(|s| format!("r/{s}"))
+                    .map(|s| crate::utils::text::community(s))
                     .unwrap_or_else(|| "All Reddit".into())
             } else {
                 "All Reddit".into()

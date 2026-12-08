@@ -224,6 +224,7 @@ impl App {
         mut notices: Vec<String>,
     ) -> Self {
         let demo = provider.is_demo();
+        crate::utils::text::set_plain_names(provider.plain_names());
         let provider_label = provider.display_name();
         let library_path = Library::path_for(&config_path);
         let loaded = Library::load_checked(&library_path);
@@ -384,7 +385,10 @@ impl App {
                     if same_subreddit {
                         parts.push("Post".into());
                     } else {
-                        parts.push(format!("r/{} · Post", post.post.subreddit));
+                        parts.push(format!(
+                            "{} · Post",
+                            crate::utils::text::community(&post.post.subreddit)
+                        ));
                     }
                 }
                 View::Gallery(gallery) => {
@@ -400,7 +404,10 @@ impl App {
                     if same_subreddit {
                         parts.push("Image".into());
                     } else {
-                        parts.push(format!("r/{} · Image", gallery.post.subreddit));
+                        parts.push(format!(
+                            "{} · Image",
+                            crate::utils::text::community(&gallery.post.subreddit)
+                        ));
                     }
                 }
             }
@@ -629,6 +636,7 @@ impl App {
     /// the chosen account) and restart navigation on it.
     pub fn reload_provider_with(&mut self, setup: crate::providers::ProviderSetup) {
         self.provider = setup.provider;
+        crate::utils::text::set_plain_names(self.provider.plain_names());
         self.request_subscriptions();
         self.demo = setup.demo;
         self.provider_label = self.provider.display_name();
@@ -1625,7 +1633,7 @@ impl App {
                 ];
             }
             Some(View::Post(post)) => {
-                info.title = format!("r/{}", post.post.subreddit);
+                info.title = crate::utils::text::community(&post.post.subreddit);
                 if let Some(subreddit) = &post.subreddit {
                     info.subtitle = Some(subreddit.title.clone()).filter(|title| {
                         !title.is_empty() && !title.eq_ignore_ascii_case(&subreddit.name)
@@ -1637,7 +1645,7 @@ impl App {
                 info.error = post.subreddit_error.clone();
                 info.loading = post.subreddit_request.is_some();
                 info.post_lines = vec![
-                    format!("u/{}", post.post.author),
+                    crate::utils::text::user(&post.post.author),
                     format!("{} points", post.post.score),
                     format!("{} comments", post.post.num_comments),
                     post.post.content.kind_label().to_string(),
@@ -1650,9 +1658,9 @@ impl App {
                 ];
             }
             Some(View::Gallery(gallery)) => {
-                info.title = format!("r/{}", gallery.post.subreddit);
+                info.title = crate::utils::text::community(&gallery.post.subreddit);
                 info.post_lines = vec![
-                    format!("u/{}", gallery.post.author),
+                    crate::utils::text::user(&gallery.post.author),
                     format!("{} points", gallery.post.score),
                     format!("{} / {} image", gallery.index + 1, gallery.images.len()),
                 ];
@@ -3819,7 +3827,7 @@ impl App {
                     Some(row) => (
                         view.id,
                         format!("t1_{}", row.id),
-                        format!("u/{}", row.author),
+                        crate::utils::text::user(&row.author),
                         row.body_lines.first().cloned().unwrap_or_default(),
                     ),
                     None => (
@@ -3837,7 +3845,11 @@ impl App {
             return;
         };
         let id = parent.split_once('_').map(|(_, id)| id).unwrap_or_default();
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '~' | '-'))
+        {
             self.notify(
                 NoticeKind::Warning,
                 "This source did not give that comment a Reddit id, so it cannot be replied to here.",
@@ -3893,7 +3905,7 @@ impl App {
         }
         self.notify(
             NoticeKind::Warning,
-            "Posting and replying need a signed-in Reddit account. Press L to add one.",
+            "Posting and replying need a signed-in account (Reddit, or pit.world groups). Press L to add one.",
         );
         false
     }
@@ -4473,7 +4485,7 @@ impl App {
         };
         let label = self
             .current_subreddit_name()
-            .map(|name| format!("r/{name}"))
+            .map(|name| crate::utils::text::community(&name))
             .unwrap_or_else(|| "subreddit".into());
         match browser::open_url(&url) {
             Ok(()) => self.notify(
@@ -4869,6 +4881,7 @@ impl App {
                 0 => panel.go(accounts_panel::PanelMode::Cookie),
                 1 => panel.go(accounts_panel::PanelMode::OAuthClient),
                 2 => panel.go(accounts_panel::PanelMode::Redlib),
+                3 => self.start_pit_login(),
                 _ => self.add_account(crate::accounts::Account::demo()),
             },
             _ => {}
@@ -5005,12 +5018,91 @@ impl App {
                     let _ = tx.send(AppEvent::AccountLoggedIn { result });
                 });
             }
+            accounts_panel::PanelMode::Pit { .. } => {
+                use crate::accounts::pit_login;
+                if input.is_empty() {
+                    self.add_account(pit_login::anonymous());
+                    return;
+                }
+                panel.busy = true;
+                let tx = self.tx.clone();
+                tokio::spawn(async move {
+                    let result = pit_login::token_login(&input)
+                        .await
+                        .map_err(|e| format!("{e:#}"));
+                    let _ = tx.send(AppEvent::AccountLoggedIn { result });
+                });
+            }
             accounts_panel::PanelMode::Redlib => match crate::accounts::Account::redlib(&input) {
                 Ok(account) => self.add_account(account),
                 Err(error) => panel.error = Some(format!("{error:#}")),
             },
             _ => {}
         }
+    }
+
+    /// pit.world groups from the Accounts panel: reuse a `pitnews login`
+    /// token, else start CoinPay's device flow and show its code.
+    fn start_pit_login(&mut self) {
+        use crate::accounts::pit_login;
+        let Some(panel) = &mut self.accounts_panel else {
+            return;
+        };
+        panel.go(accounts_panel::PanelMode::Pit {
+            user_code: None,
+            uri: None,
+        });
+        let tx = self.tx.clone();
+        if let Some(token) = pit_login::pitnews_cli_token() {
+            panel.busy = true;
+            tokio::spawn(async move {
+                let result = pit_login::token_login(&token)
+                    .await
+                    .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(AppEvent::AccountLoggedIn { result });
+            });
+            return;
+        }
+        tokio::spawn(async move {
+            let device = match pit_login::device_start().await {
+                Ok(device) => device,
+                Err(error) => {
+                    let _ = tx.send(AppEvent::PitDeviceCode {
+                        result: Err(format!("{error:#}")),
+                    });
+                    return;
+                }
+            };
+            let _ = tx.send(AppEvent::PitDeviceCode {
+                result: Ok((device.user_code.clone(), device.verification_uri.clone())),
+            });
+            let result = pit_login::device_finish(device)
+                .await
+                .map_err(|e| format!("{e:#}"));
+            let _ = tx.send(AppEvent::AccountLoggedIn { result });
+        });
+    }
+
+    fn on_pit_device_code(&mut self, result: Result<(String, String), String>) {
+        let Some(panel) = &mut self.accounts_panel else {
+            return;
+        };
+        if !matches!(panel.mode, accounts_panel::PanelMode::Pit { .. }) {
+            return;
+        }
+        match result {
+            Ok((code, uri)) => {
+                panel.mode = accounts_panel::PanelMode::Pit {
+                    user_code: Some(code),
+                    uri: Some(uri.clone()),
+                };
+                if let Err(error) = crate::utils::browser::open_url(&uri) {
+                    tracing::info!(error = %error, "could not open a browser; showing the URL");
+                }
+            }
+            Err(error) => panel.error = Some(crate::utils::text::sanitize(&error)),
+        }
+        self.dirty = true;
     }
 
     fn on_account_logged_in(&mut self, result: Result<crate::accounts::Account, String>) {
@@ -5161,7 +5253,7 @@ impl App {
                     Some(post) => context::ContextMenu::for_post(
                         x,
                         y,
-                        &format!("r/{}", post.subreddit),
+                        &crate::utils::text::community(&post.subreddit),
                         post.preview_image().is_some(),
                         self.library.is_bookmarked(&post.id),
                         self.library.is_post_read(&post.id),
@@ -5585,6 +5677,7 @@ impl App {
             AppEvent::Mouse(mouse) => self.handle_mouse(mouse),
             AppEvent::Resize(width, height) => self.set_size(width, height),
             AppEvent::AccountLoggedIn { result } => self.on_account_logged_in(result),
+            AppEvent::PitDeviceCode { result } => self.on_pit_device_code(result),
             AppEvent::SubscriptionsLoaded { generation, result } => {
                 if generation == self.subscriptions_generation {
                     match result {

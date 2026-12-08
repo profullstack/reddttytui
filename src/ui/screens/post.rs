@@ -303,7 +303,10 @@ fn render_community_panel(
     for name in crate::app::sidebar::SUGGESTED.iter().take(6) {
         lines.push(Line::from(vec![
             Span::styled("▸ ", Style::default().fg(theme.accent)),
-            Span::styled(format!("r/{name}"), Style::default().fg(theme.text_dim)),
+            Span::styled(
+                crate::utils::text::community(name),
+                Style::default().fg(theme.text_dim),
+            ),
         ]));
     }
 
@@ -347,14 +350,14 @@ fn render_meta(frame: &mut Frame, area: Rect, post: &Post, settings: &Settings, 
     };
     let mut spans = vec![
         Span::styled(
-            format!("r/{}", sanitize(&post.subreddit)),
+            crate::utils::text::community(&sanitize(&post.subreddit)),
             Style::default()
                 .fg(theme.accent)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled("   •   ", Style::default().fg(theme.muted)),
         Span::styled(
-            format!("u/{}", sanitize(&post.author)),
+            crate::utils::text::user(&sanitize(&post.author)),
             Style::default().fg(theme.text_dim),
         ),
         Span::styled("   •   ", Style::default().fg(theme.muted)),

@@ -294,6 +294,17 @@ pub enum LoginMethod {
     },
     /// A Redlib instance you chose (no login; enables network for it).
     Redlib { instance: String },
+    /// pit.world groups (newsgroups at social.<name>.pit.world). Signs in
+    /// with CoinPay (device code; works over ssh), reuses a `pitnews login`
+    /// token, or takes one made at /settings.
+    Pit {
+        /// A `pn_` token from /settings.
+        #[arg(long, conflicts_with = "anonymous")]
+        token: Option<String>,
+        /// Read without an account (posting stays off).
+        #[arg(long)]
+        anonymous: bool,
+    },
     /// The embedded demo data.
     Demo,
 }

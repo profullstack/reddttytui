@@ -167,6 +167,17 @@ allow_network = true    # HTML sources are off by default
 Bookmarks, read state and filters are kept in `library.toml` next to the config.
 For OAuth and source details see [`docs/API_ACCESS.md`](docs/API_ACCESS.md).
 
+## pit.world groups (newsgroups)
+
+The newsgroups at `social.<name>.pit.world` read like a Usenet client
+(Thunderbird's news reader, in a terminal): add **pit.world groups** in the
+Accounts panel (`L`) or run `reddttytui login pit`. The sidebar lists your
+subscribed groups (or every active one), a group is its threads (newest
+activity first), a thread opens as the first post with its replies as a tree,
+and `c` replies or starts a thread. Search covers every name at once. Reading
+needs no account; posting signs in once with CoinPay and also reuses a token
+`pitnews login` saved.
+
 ## Accounts & login
 
 Save several sources and switch between them. Accounts live in
@@ -185,6 +196,9 @@ reddttytui login oauth --client-id XXXX [--secret YYYY] [--redirect-uri URI]
 
 reddttytui login redlib https://redlib.example    # a Redlib instance you chose
 reddttytui login demo                             # offline demo data
+reddttytui login pit                              # pit.world groups (newsgroups), CoinPay device code
+reddttytui login pit --token pn_…                 # or a token from social.<name>.pit.world/settings
+reddttytui login pit --anonymous                  # read the newsgroups without an account
 
 reddttytui accounts                 # list (* = active)
 reddttytui accounts use session-alice
