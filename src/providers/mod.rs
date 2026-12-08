@@ -16,7 +16,7 @@ use demo::DemoProvider;
 use html::{HtmlClientConfig, OldRedditProvider, RedlibProvider, policy_note};
 use reddit::{RedditConfig, RedditProvider};
 
-pub use traits::{ContentProvider, ProviderCapabilities, ProviderStatus};
+pub use traits::{ContentProvider, NewPost, ProviderCapabilities, ProviderStatus, SubmittedPost};
 
 /// Result of provider construction. Demo/live ambiguity is always explained.
 pub struct ProviderSetup {

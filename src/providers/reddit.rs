@@ -6,8 +6,10 @@
 //! cookies, and never falls back to unauthenticated endpoints. If credentials
 //! or approval are missing, it returns an explanatory [`ProviderError`].
 //!
-//! Only `GET` read endpoints are used. Writes (voting, commenting, saving)
-//! are intentionally out of scope.
+//! Reads use `GET` endpoints. The only writes are commenting and posting
+//! (`/api/comment`, `/api/submit`), and only for a signed-in account (a
+//! refresh token granted the `submit` scope). Voting and saving are out of
+//! scope.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -24,7 +26,7 @@ use crate::models::{
     Comment, CommentSort, FeedPage, FeedRequest, FeedSort, FeedSpec, MediaItem, Post, PostContent,
     SearchScope, Subreddit,
 };
-use crate::providers::traits::{ContentProvider, ProviderCapabilities};
+use crate::providers::traits::{ContentProvider, NewPost, ProviderCapabilities, SubmittedPost};
 
 const DEFAULT_BASE_URL: &str = "https://oauth.reddit.com";
 const DEFAULT_TOKEN_URL: &str = "https://www.reddit.com/api/v1/access_token";
@@ -328,6 +330,70 @@ impl RedditProvider {
             .unwrap_or_else(|| ProviderError::AuthRequired("Reddit authentication failed.".into())))
     }
 
+    /// POST a form to a write endpoint as the signed-in user and return the
+    /// `json.data` object, turning Reddit's `json.errors` into a clear error.
+    async fn post_form(&self, path: &str, form: &[(&str, String)]) -> Result<Value, ProviderError> {
+        if self
+            .config
+            .refresh_token
+            .as_deref()
+            .is_none_or(|t| t.trim().is_empty())
+        {
+            return Err(ProviderError::LoginRequired(
+                "posting and commenting need a signed-in Reddit account (press L, or run `reddttytui login reddit`).".into(),
+            ));
+        }
+        self.check_rate_limit()?;
+        let mut last_auth_error = None;
+        for attempt in 0..2 {
+            let token = self.access_token().await?;
+            let url = format!("{}{}", self.config.base_url.trim_end_matches('/'), path);
+            let response = self
+                .http
+                .post(url)
+                .bearer_auth(&token)
+                .header("Accept", "application/json")
+                .form(form)
+                .send()
+                .await
+                .map_err(map_reqwest_error)?;
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = read_body(response).await?;
+            self.note_rate_headers(&headers);
+
+            if status == StatusCode::UNAUTHORIZED && attempt == 0 {
+                self.invalidate_token();
+                last_auth_error = Some(ProviderError::AuthRequired(
+                    "Reddit rejected the access token.".into(),
+                ));
+                continue;
+            }
+            if !status.is_success() {
+                return Err(match status.as_u16() {
+                    401 | 403 => ProviderError::Forbidden(
+                        "Reddit refused the write. Accounts added before posting support lack the `submit` permission: remove the account and add it again (press L).".into(),
+                    ),
+                    429 => {
+                        let retry = retry_after(&headers);
+                        if let Ok(mut rate) = self.rate.lock() {
+                            rate.blocked_until = Some(
+                                Instant::now() + Duration::from_secs(retry.unwrap_or(60).max(1)),
+                            );
+                        }
+                        ProviderError::RateLimited { retry_after: retry }
+                    }
+                    s => ProviderError::from_status(s, &body, retry_after(&headers)),
+                });
+            }
+            let json: Value = serde_json::from_str(&body)
+                .map_err(|e| ProviderError::Parse(format!("Reddit returned invalid JSON: {e}")))?;
+            return write_result(&json);
+        }
+        Err(last_auth_error
+            .unwrap_or_else(|| ProviderError::AuthRequired("Reddit authentication failed.".into())))
+    }
+
     fn listing_path(&self, request: &FeedRequest) -> Result<String, ProviderError> {
         let sort = request.sort.api_value_for(&request.spec);
         let path = match &request.spec {
@@ -393,6 +459,76 @@ impl ContentProvider for RedditProvider {
             oauth: true,
             demo: false,
         }
+    }
+
+    fn can_write(&self) -> bool {
+        self.config
+            .refresh_token
+            .as_deref()
+            .is_some_and(|t| !t.trim().is_empty())
+    }
+
+    async fn submit_comment(&self, parent: &str, text: &str) -> Result<Comment, ProviderError> {
+        if text.trim().is_empty() {
+            return Err(ProviderError::InvalidInput("the comment is empty".into()));
+        }
+        let data = self
+            .post_form(
+                "/api/comment",
+                &[
+                    ("api_type", "json".into()),
+                    ("raw_json", "1".into()),
+                    ("thing_id", parent.to_string()),
+                    ("text", text.to_string()),
+                ],
+            )
+            .await?;
+        data.get("things")
+            .and_then(Value::as_array)
+            .and_then(|things| things.first())
+            .and_then(map_comment)
+            .ok_or_else(|| ProviderError::Parse("Reddit did not return the new comment".into()))
+    }
+
+    async fn submit_post(&self, post: &NewPost) -> Result<SubmittedPost, ProviderError> {
+        let subreddit = post
+            .subreddit
+            .trim()
+            .trim_start_matches("/r/")
+            .trim_start_matches("r/")
+            .trim_end_matches('/');
+        if subreddit.is_empty() || post.title.trim().is_empty() {
+            return Err(ProviderError::InvalidInput(
+                "a post needs a subreddit and a title".into(),
+            ));
+        }
+        let mut form: Vec<(&str, String)> = vec![
+            ("api_type", "json".into()),
+            ("sr", subreddit.to_string()),
+            ("title", post.title.trim().to_string()),
+            ("resubmit", "true".into()),
+        ];
+        match &post.url {
+            Some(url) => {
+                form.push(("kind", "link".into()));
+                form.push(("url", url.trim().to_string()));
+            }
+            None => {
+                form.push(("kind", "self".into()));
+                form.push(("text", post.body.clone()));
+            }
+        }
+        let data = self.post_form("/api/submit", &form).await?;
+        let id = json_str(&data, "id")
+            .or_else(|| json_str(&data, "name").map(|n| n.trim_start_matches("t3_").to_string()))
+            .unwrap_or_default();
+        let url = json_str(&data, "url").unwrap_or_default();
+        if id.is_empty() && url.is_empty() {
+            return Err(ProviderError::Parse(
+                "Reddit accepted the post but did not return its link".into(),
+            ));
+        }
+        Ok(SubmittedPost { id, url })
     }
 
     async fn get_feed(&self, request: FeedRequest) -> Result<FeedPage, ProviderError> {
@@ -964,6 +1100,29 @@ fn retry_after(headers: &HeaderMap) -> Option<u64> {
                 .and_then(|v| v.trim().parse::<f64>().ok())
                 .map(|v| v.max(0.0) as u64)
         })
+}
+
+/// `{"json": {"errors": [[CODE, message, field]], "data": {...}}}` from a
+/// write endpoint: the first error becomes the message, else `data`.
+fn write_result(json: &Value) -> Result<Value, ProviderError> {
+    let inner = json.get("json").unwrap_or(json);
+    if let Some(error) = inner
+        .get("errors")
+        .and_then(Value::as_array)
+        .and_then(|errors| errors.first())
+    {
+        let parts: Vec<&str> = error
+            .as_array()
+            .map(|parts| parts.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let code = parts.first().copied().unwrap_or("ERROR");
+        let message = parts.get(1).copied().unwrap_or("Reddit refused the request");
+        return Err(match code {
+            "RATELIMIT" => ProviderError::Other(format!("Reddit: {message}")),
+            _ => ProviderError::InvalidInput(format!("{message} ({code})")),
+        });
+    }
+    Ok(inner.get("data").cloned().unwrap_or(Value::Null))
 }
 
 fn json_str(v: &Value, key: &str) -> Option<String> {

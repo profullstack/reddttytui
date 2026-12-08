@@ -270,6 +270,12 @@ fn hash(s: String) -> u64 {
     hasher.finish()
 }
 
+fn demo_write_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    format!("demo{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 #[async_trait]
 impl ContentProvider for DemoProvider {
     fn name(&self) -> &'static str {
@@ -282,6 +288,43 @@ impl ContentProvider for DemoProvider {
 
     fn is_demo(&self) -> bool {
         true
+    }
+
+    fn can_write(&self) -> bool {
+        true
+    }
+
+    /// Demo writes are never sent anywhere; they echo back so the compose
+    /// flow can be tried without an account.
+    async fn submit_comment(
+        &self,
+        parent: &str,
+        text: &str,
+    ) -> Result<Comment, ProviderError> {
+        if text.trim().is_empty() {
+            return Err(ProviderError::InvalidInput("the comment is empty".into()));
+        }
+        let mut comment = Comment::new(demo_write_id(), "you", text);
+        comment.parent_id = Some(parent.to_string());
+        comment.score = 1;
+        comment.created_utc = self.now;
+        Ok(comment)
+    }
+
+    async fn submit_post(
+        &self,
+        post: &crate::providers::NewPost,
+    ) -> Result<crate::providers::SubmittedPost, ProviderError> {
+        if post.subreddit.trim().is_empty() || post.title.trim().is_empty() {
+            return Err(ProviderError::InvalidInput(
+                "a post needs a subreddit and a title".into(),
+            ));
+        }
+        let id = demo_write_id();
+        Ok(crate::providers::SubmittedPost {
+            url: format!("https://www.reddit.com/r/{}/comments/{id}/", post.subreddit.trim()),
+            id,
+        })
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
