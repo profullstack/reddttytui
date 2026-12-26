@@ -14,7 +14,7 @@ pub mod old_reddit;
 pub mod parser;
 pub mod redlib;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -162,6 +162,10 @@ pub(crate) fn listing_url(
 pub(crate) struct HtmlState {
     posts: Mutex<HashMap<String, Post>>,
     urls: Mutex<HashMap<String, String>>,
+    /// Posts fetched from their own detail/comments page, which is the only
+    /// place HTML listings carry a self post's body. A post seen only in a
+    /// listing is cached for its URL, but not trusted for its content.
+    detailed: Mutex<HashSet<String>>,
     subreddit: Mutex<Option<(String, Subreddit)>>,
 }
 
@@ -198,6 +202,20 @@ impl HtmlState {
             .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .cloned()
+    }
+
+    pub(crate) fn is_post_detailed(&self, id: &str) -> bool {
+        self.detailed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id)
+    }
+
+    pub(crate) fn mark_post_detailed(&self, id: &str) {
+        self.detailed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string());
     }
 
     pub(crate) fn post_url(&self, id: &str) -> Option<String> {

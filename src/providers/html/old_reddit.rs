@@ -397,10 +397,13 @@ impl ContentProvider for OldRedditProvider {
     }
 
     async fn get_post(&self, post_id: &str) -> Result<Post, ProviderError> {
-        if let Some(post) = self.state.cached_post(post_id) {
+        let lookup_id = post_id.trim().trim_start_matches("t3_");
+        if self.state.is_post_detailed(lookup_id)
+            && let Some(post) = self.state.cached_post(lookup_id)
+        {
             return Ok(post);
         }
-        let url = match self.state.post_url(post_id) {
+        let url = match self.state.post_url(lookup_id) {
             Some(url) => Url::parse(&url)
                 .map_err(|e| ProviderError::Parse(format!("invalid post URL: {e}")))?,
             // Not seen in a feed yet (CLI, MCP and API callers open posts by
@@ -421,11 +424,12 @@ impl ContentProvider for OldRedditProvider {
         let posts = self.parse_feed(&doc, &page.url, now)?;
         let post = posts
             .into_iter()
-            .find(|post| post.id == post_id || post.id == post_id.trim_start_matches("t3_"))
+            .find(|post| post.id == lookup_id)
             .ok_or_else(|| {
                 ProviderError::NotFound(format!("post {post_id} was not on the HTML page"))
             })?;
         self.state.remember_posts(std::slice::from_ref(&post));
+        self.state.mark_post_detailed(&post.id);
         Ok(post)
     }
 
