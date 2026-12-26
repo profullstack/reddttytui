@@ -171,9 +171,19 @@ pub(crate) struct HtmlState {
 
 impl HtmlState {
     pub(crate) fn remember_posts(&self, posts: &[Post]) {
+        let mut detailed = self.detailed.lock().unwrap_or_else(|e| e.into_inner());
         let mut cached = self.posts.lock().unwrap_or_else(|e| e.into_inner());
         let mut urls = self.urls.lock().unwrap_or_else(|e| e.into_inner());
         for post in posts {
+            let mut post = post.clone();
+            // Listing pages omit (or truncate) a self post's body. Once a post
+            // has been fetched from its detail page, a later feed refresh must
+            // not overwrite that fuller body with the listing copy.
+            if detailed.contains(&post.id)
+                && let Some(existing) = cached.get(&post.id)
+            {
+                post.body = existing.body.clone();
+            }
             cached.insert(post.id.clone(), post.clone());
             if !post.permalink.is_empty() {
                 urls.insert(post.id.clone(), post.permalink.clone());
@@ -182,6 +192,7 @@ impl HtmlState {
         // Keep the cache bounded during long sessions.
         if cached.len() > 2_000 {
             cached.clear();
+            detailed.clear();
             for post in posts {
                 cached.insert(post.id.clone(), post.clone());
             }
@@ -291,7 +302,62 @@ pub(crate) fn policy_note(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{FeedRequest, FeedSort, FeedSpec, SearchScope, TopRange};
+    use crate::models::{FeedRequest, FeedSort, FeedSpec, PostContent, SearchScope, TopRange};
+
+    fn cache_post(id: &str, body: &str) -> Post {
+        Post {
+            id: id.into(),
+            subreddit: "rust".into(),
+            author: "alice".into(),
+            title: format!("Post {id}"),
+            body: body.into(),
+            created_utc: 0,
+            score: 1,
+            num_comments: 0,
+            permalink: format!("/r/rust/comments/{id}/post/"),
+            content: PostContent::Text,
+            flair: None,
+            nsfw: false,
+            spoiler: false,
+            stickied: false,
+            locked: false,
+            removed: false,
+            is_self: true,
+            domain: None,
+            thumbnail: None,
+        }
+    }
+
+    #[test]
+    fn feed_refresh_preserves_a_detailed_post_body() {
+        let state = HtmlState::default();
+        state.remember_posts(&[cache_post("abc", "")]);
+        assert_eq!(state.cached_post("abc").unwrap().body, "");
+
+        state.remember_posts(&[cache_post("abc", "Full body from detail page")]);
+        state.mark_post_detailed("abc");
+
+        // A later feed refresh carries the listing copy without the body.
+        state.remember_posts(&[cache_post("abc", "")]);
+        assert!(state.is_post_detailed("abc"));
+        assert_eq!(
+            state.cached_post("abc").unwrap().body,
+            "Full body from detail page"
+        );
+    }
+
+    #[test]
+    fn cache_eviction_clears_detail_markers() {
+        let state = HtmlState::default();
+        state.remember_posts(&[cache_post("kept", "body")]);
+        state.mark_post_detailed("kept");
+
+        let many: Vec<Post> = (0..2_001)
+            .map(|index| cache_post(&format!("p{index}"), ""))
+            .collect();
+        state.remember_posts(&many);
+        assert!(!state.is_post_detailed("kept"));
+    }
 
     #[test]
     fn redlib_uses_its_real_routes() {
