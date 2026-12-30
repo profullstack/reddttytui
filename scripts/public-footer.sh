@@ -8,7 +8,9 @@ set -eu
 host="${1:-reddttytui.pwa.pit.world}"
 repo="https://github.com/profullstack/reddttytui"
 
-npx -y @profullstack/footer html \
+# `@latest`, not a bare name: npx keeps reusing whatever copy it cached for a bare name, and that old copy
+# would accept an older template from a CDN edge that has not caught up.
+npx -y @profullstack/footer@latest html \
   --site "https://$host/" \
   --name ReddTTYtui \
   --since 2026 \
